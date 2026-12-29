@@ -9,6 +9,9 @@
   "entrypoints": {
     "client": [
       "com.afaics.fabric.AfaicsFabric"
+    ],
+    "modmenu": [
+      "com.afaics.fabric.AfaicsModMenu"
     ]
   },
   "mixins": [

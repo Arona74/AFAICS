@@ -210,7 +210,7 @@ public final class Shaders {
           ivec2 node = afaicsNode.xy + ivec2(afaicsPos.xz);
           vec2 flat_ = afaicsAt + afaicsPos.xz * size;
           float blocks = length(flat_);
-          float next = level == LAST ? 0.0 : smoothstep(level == 0 ? FINEST : BLEND, REACH, blocks / size);
+          float next = level == textureSize(afaicsSlopes, 0).z - 1 ? 0.0 : smoothstep(level == 0 ? FINEST : BLEND, REACH, blocks / size);
           ivec3 here = ivec3(node & (POINTS - 1), level);
           ivec3 one = ivec3((node >> 1) & (POINTS - 1), level + 1);
           ivec3 other = ivec3(((node >> 1) + (node & 1)) & (POINTS - 1), level + 1);
@@ -261,7 +261,7 @@ public final class Shaders {
           float y = height.r - (under > 0.0 ? min(under * 2.0, blocks / 4000.0) : 0.0);
           afaicsPlace = vec3(flat_.x, y, flat_.y);
       }
-      """.replace("SPACING", String.valueOf(Levels.spacing(0))).replace("LAST", String.valueOf(Levels.COUNT - 1)).replace("BLEND", Levels.BLEND + ".0").replace("FINEST", Levels.BLEND_FINEST + ".0")
+      """.replace("SPACING", String.valueOf(Levels.spacing(0))).replace("BLEND", Levels.BLEND + ".0").replace("FINEST", Levels.BLEND_FINEST + ".0")
       .replace("CHANGE", Halves.START + ".0")
       .replace("REACH", Levels.REACH + ".0").replace("CELL", String.valueOf(Near.CELL)).replace("POINTS", String.valueOf(Levels.POINTS)).replace("LOWEST", "(" + Tile.LOWEST + ".0)");
    /** -Dafaics.soft=false: without that, to compare. */

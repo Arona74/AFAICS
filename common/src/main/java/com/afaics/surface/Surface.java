@@ -1,6 +1,7 @@
 package com.afaics.surface;
 
 import com.afaics.Afaics;
+import com.afaics.Settings;
 import com.afaics.api.FarLand;
 import com.afaics.api.SurfaceTile;
 import com.afaics.near.FarTiles;
@@ -33,14 +34,16 @@ public final class Surface {
    }
 
    private final Tile.Painter painter;
-   private final Tile[] shown = new Tile[Levels.COUNT * KEPT * KEPT];
+   /** How many levels this world has. */
+   public final int levels = Settings.levels;
+   private final Tile[] shown = new Tile[Levels.MOST * KEPT * KEPT];
    /** Being made, or made and not yet taken. */
    private final Set<Long> busy = ConcurrentHashMap.newKeySet();
    private final Set<Long> failed = ConcurrentHashMap.newKeySet();
    private final ConcurrentLinkedQueue<Tile> made = new ConcurrentLinkedQueue<>();
    private final ConcurrentLinkedQueue<Tile> stale = new ConcurrentLinkedQueue<>();
-   private final int[] firstX = new int[Levels.COUNT];
-   private final int[] firstZ = new int[Levels.COUNT];
+   private final int[] firstX = new int[Levels.MOST];
+   private final int[] firstZ = new int[Levels.MOST];
    private volatile List<Wanted> wanted = List.of();
    private volatile AtomicInteger next = new AtomicInteger();
    private final FarLand land;
@@ -75,7 +78,7 @@ public final class Surface {
    private long repainted;
    private final long opened = System.nanoTime();
    private long first;
-   private final long[] complete = new long[Levels.COUNT];
+   private final long[] complete = new long[Levels.MOST];
    private int missing = -1;
    /** The most missing since all were there. */
    private int most;
@@ -308,7 +311,7 @@ public final class Surface {
    /** Follows the camera (look: the direction it looks in, flat). */
    public void update(double cameraX, double cameraZ, double lookX, double lookZ) {
       boolean moved = false;
-      for (int level = 0; level < Levels.COUNT; level++) {
+      for (int level = 0; level < this.levels; level++) {
          int x = Levels.first(level, cameraX);
          int z = Levels.first(level, cameraZ);
          moved |= x != this.firstX[level] || z != this.firstZ[level];
@@ -343,7 +346,7 @@ public final class Surface {
       int missing = 0;
       int outdated = 0;
       boolean sweep = this.land.sweep();
-      for (int level = Levels.COUNT - 1; level >= 0; level--) {
+      for (int level = this.levels - 1; level >= 0; level--) {
          int size = Levels.size(level);
          int here = 0;
          for (int dz = 0; dz < KEPT; dz++) {
@@ -368,7 +371,7 @@ public final class Surface {
                double distance = Math.sqrt(offX * offX + offZ * offZ) / size;
                // Rough land everywhere first, then the nearest and what is looked at.
                boolean seen = distance < 3 || offX * lookX + offZ * lookZ > 0.5 * distance * size;
-               double order = (Levels.COUNT - level) * 1000 + (seen ? distance : distance * 3);
+               double order = (this.levels - level) * 1000 + (seen ? distance : distance * 3);
                if (sweep && level > 2 && distance * size > SWEPT) {
                   order = SWEEP_ORDER + Math.floor((distance * size - SWEPT) / RING) * 10 + Math.atan2(offZ, offX);
                }
@@ -398,11 +401,11 @@ public final class Surface {
       } else if (missing == 0) {
          this.most = 0;
          StringBuilder times = new StringBuilder();
-         for (int level = Levels.COUNT - 1; level >= 0; level--) {
+         for (int level = this.levels - 1; level >= 0; level--) {
             times.append(String.format(java.util.Locale.ROOT, " %.1f", (this.complete[level] - this.first) / 1e9));
          }
 
-         Afaics.LOG.info("Far land complete out to {} blocks; seconds to each level, roughest first, since the first tile:{} (first tile {} s after opening); {}", Levels.reach(),
+         Afaics.LOG.info("Far land complete out to {} blocks; seconds to each level, roughest first, since the first tile:{} (first tile {} s after opening); {}", Levels.reach(this.levels),
             times, String.format(java.util.Locale.ROOT, "%.1f", (this.first - this.opened) / 1e9), this.land.report() + (this.far == null ? "" : "; " + this.far.report()));
          Arrays.fill(this.complete, 0);
          this.first = now;
@@ -415,7 +418,7 @@ public final class Surface {
    private void lookFiner(double cameraX, double cameraZ, double lookX, double lookZ) {
       List<Wanted> list = new ArrayList<>();
       int rough = 0;
-      for (int level = 0; level < Levels.COUNT; level++) {
+      for (int level = 0; level < this.levels; level++) {
          int size = Levels.size(level);
          for (int dz = 0; dz < KEPT; dz++) {
             for (int dx = 0; dx < KEPT; dx++) {
@@ -507,6 +510,11 @@ public final class Surface {
       return this.missing;
    }
 
+   /** The part of all tiles that is there, 0 to 1. */
+   public float there() {
+      return this.missing < 0 ? 0 : 1 - this.missing / (float)(this.levels * KEPT * KEPT);
+   }
+
    /** What the finest tiles that are there were made from. */
    public List<SurfaceTile> finest() {
       List<SurfaceTile> all = new ArrayList<>();
@@ -543,7 +551,7 @@ public final class Surface {
 
    /** Offers what is to be drawn now: every place once, as fine as its tiles allow. */
    public void draw(Sink sink) {
-      int top = Levels.COUNT - 1;
+      int top = this.levels - 1;
       for (int dz = 0; dz < Levels.DRAWN; dz++) {
          for (int dx = 0; dx < Levels.DRAWN; dx++) {
             int x = this.firstX[top] + dx;

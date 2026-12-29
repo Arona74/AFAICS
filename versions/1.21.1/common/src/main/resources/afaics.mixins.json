@@ -4,6 +4,7 @@
   "package": "com.afaics.mixin",
   "compatibilityLevel": "${mixin_java}",
   "client": [
+    "BiomeManagerAccessor",
     "ClientChunkCacheMixin",
     "ClientLevelMixin",
     "FogRendererMixin",

@@ -2,13 +2,22 @@ package com.afaics.fabric;
 
 import com.afaics.Afaics;
 import com.afaics.render.FarWorld;
+import com.afaics.render.Progress;
+import com.afaics.render.SettingsPage;
 import com.afaics.test.LandTest;
+import com.afaics.test.SetupTest;
 import com.afaics.test.ShaderTest;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
 import net.fabricmc.fabric.api.resource.v1.reloader.ResourceReloaderKeys;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
@@ -16,18 +25,30 @@ import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 public final class AfaicsFabric implements ClientModInitializer {
    @Override
    public void onInitializeClient() {
-      Afaics.start(FabricLoader.getInstance()::isModLoaded);
-      if (Afaics.active()) {
-         ClientTickEvents.END_CLIENT_TICK.register(game -> FarWorld.tick());
-         Identifier colours = Identifier.fromNamespaceAndPath(Afaics.ID, "colours");
-         ResourceLoader resources = ResourceLoader.get(PackType.CLIENT_RESOURCES);
-         resources.registerReloadListener(colours, (ResourceManagerReloadListener)manager -> FarWorld.repaint());
-         resources.addListenerOrdering(ResourceReloaderKeys.AFTER_VANILLA, colours);
-      }
+      Afaics.start(FabricLoader.getInstance()::isModLoaded, FabricLoader.getInstance().getConfigDir());
+      // Without a key at first; the page is also in Mod Menu.
+      KeyMapping page = KeyMappingHelper.registerKeyMapping(
+         new KeyMapping("key.afaics.settings", InputConstants.UNKNOWN.getValue(), KeyMapping.Category.register(Identifier.fromNamespaceAndPath(Afaics.ID, "keys"))));
+      ClientTickEvents.END_CLIENT_TICK.register(game -> {
+         FarWorld.tick();
+         while (page.consumeClick()) {
+            game.setScreen(new SettingsPage(null));
+         }
+      });
+      HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(Afaics.ID, "progress"), (graphics, time) -> {
+         Component line = Progress.line();
+         if (line != null) {
+            graphics.text(Minecraft.getInstance().font, line, 4, 4, 0xFFFFFFFF);
+         }
+      });
+      Identifier colours = Identifier.fromNamespaceAndPath(Afaics.ID, "colours");
+      ResourceLoader resources = ResourceLoader.get(PackType.CLIENT_RESOURCES);
+      resources.registerReloadListener(colours, (ResourceManagerReloadListener)manager -> FarWorld.repaint());
+      resources.addListenerOrdering(ResourceReloaderKeys.AFTER_VANILLA, colours);
 
       // The test needs Iris's classes; LandTest's frames come from MinecraftMixin.
       if (System.getProperty("afaics.test") != null) {
-         ClientTickEvents.END_CLIENT_TICK.register(LandTest.wanted() ? LandTest::tick : ShaderTest::tick);
+         ClientTickEvents.END_CLIENT_TICK.register(SetupTest.WANTED ? SetupTest::tick : LandTest.wanted() ? LandTest::tick : ShaderTest::tick);
       }
    }
 }

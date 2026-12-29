@@ -4,17 +4,30 @@
 
 Distant land for Minecraft: blocks near you, a smooth surface far away, lit by your shader pack. It is meant to replace Voxy, not to run beside it.
 
-**Early test version.** In singleplayer it draws real blocks out to about 800 blocks, blocks twice as large out to at most 1,660, then a smooth surface out to 57,000 blocks. The large blocks turn into the surface once they are small on your screen, so they reach further when you zoom in. Rough land is there within half a minute; the large blocks and the exact surface under them follow over the next two minutes. In FreeTerraForged worlds all of it is made for you; in Conquest ReTerraForged worlds too, where the furthest land takes some minutes the first time. All of it is kept with the world (some 100 to 200 MB) and is there within seconds the next time. In other worlds you see only the chunks you have visited. The plan is in [docs/design.md](docs/design.md).
+**Early test version.** In singleplayer it draws real blocks out to about 800 blocks, blocks twice as large out to at most 1,660, then a smooth surface out to 57,000 blocks. The large blocks turn into the surface once they are small on your screen, so they reach further when you zoom in. Rough land is there within half a minute; the large blocks and the exact surface under them follow over the next two minutes. In FreeTerraForged worlds all of it is made for you; in Conquest ReTerraForged worlds too, where the furthest land takes some minutes the first time. All of it is kept with the world (some 100 to 200 MB) and is there within seconds the next time. In other worlds you see the chunks that have been explored, out to about 800 blocks, also those from before you installed this mod. On servers you see the chunks you have visited yourself since then. The Nether has no far land. The plan is in [docs/design.md](docs/design.md).
 
 ## What it needs
 
 - Minecraft 1.21.1 with NeoForge 21.1, or Minecraft 26.1.2 with Fabric and Fabric API
-- [Worldgen Accelerator](https://github.com/Arona74/wgaccel) 0.76.2 or later, which makes the land (0.76.1 works too, without the large blocks)
+- For land nobody has explored: FreeTerraForged or Conquest ReTerraForged, and [Worldgen Accelerator](https://github.com/Arona74/wgaccel) 0.76.2 or later, which makes it (0.76.1 works too, without the large blocks)
 - Optional: Iris with Sodium, and a shader pack that supports Distant Horizons
 
-It switches itself off when Voxy or Distant Horizons is installed: shader packs accept only one mod that draws distant land.
+It switches itself off when Voxy or Distant Horizons is installed, and says so in the chat: shader packs accept only one mod that draws distant land.
 
-What it keeps of the land is in the `afaics` folder of the world. You can delete that folder while the game is closed: visited chunks come back when you see them again.
+## Settings
+
+NeoForge: the **Config** button in the list of mods. Fabric: the same in Mod Menu. Or give the key "Far land settings" a key in the game's controls (it has none at first). The first line of the page says how things stand.
+
+- **Far land**: on or off, without starting the game again.
+- **Distance**: 7,000, 14,000, 28,000 or 57,000 blocks.
+- **Large blocks**: on or off.
+- **Real grass**: how far beyond the game's chunks small plants are drawn, 0 to 256 blocks.
+- **Threads**: how many make the land. Automatic is half of the processor's, 8 at most.
+- **Show progress**: a line in the corner of the screen while a lot of the land is missing.
+
+They are kept in `config/afaics.properties`.
+
+What it keeps of the land is in the `afaics` folder of the world, and for servers in `afaics/servers` in the game folder. You can delete that folder while the game is closed: visited chunks come back when you see them again.
 
 ## Building
 
@@ -22,6 +35,7 @@ Java 21 and Java 25, and these files in `libs/` (they are not part of this repos
 
 - `iris-neoforge-1.8.14-beta.1+mc1.21.1.jar`
 - `iris-fabric-1.11.3+mc26.1.2.jar`
+- `modmenu-18.0.0.jar`
 
 ```
 ./build.sh
@@ -52,6 +66,14 @@ WORLD=ftf FPS=260 ./run-test.sh "none"
 ```
 
 It waits for the land, takes nine pictures in `run/afaics-test/land`, then measures how much far land changes from frame to frame and what a frame costs. Without a pack it also changes a block, teleports away and back, reloads the textures and rejoins the world, and says how long each takes to be complete. `NEAR=false` leaves the blocks out, `HALVES=false` the large ones; `ZOOM=1` only takes pictures as through a spyglass. `run-voxy.sh` does the same with Neo-Voxy instead, in a world named `afaics-ftf-voxy`.
+
+## Checking everything around it
+
+```
+WORLD=setup RUN=run-bare ./run-test.sh none
+```
+
+This changes the window's size, goes to the Nether, the End and back, loads a shader pack (with Iris) and the textures, opens the settings, changes them and joins again, with whatever mods are in `run-bare/mods`. The pictures are in `afaics-test/setup`. `EXPLORE=true OFF=1` first makes some explored land without this mod; `REMOTE=true` acts as if the world were on a server.
 
 ## Making land for it
 

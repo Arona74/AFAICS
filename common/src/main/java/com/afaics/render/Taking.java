@@ -53,8 +53,10 @@ final class Taking {
          long key = this.changed.firstLongKey();
          this.changed.removeFirstInt();
          LevelChunk chunk = this.level.getChunkSource().getChunk((int)key, (int)(key >> 32), false);
-         if (chunk != null) {
+         if (chunk != null && this.lit(chunk)) {
             this.take(chunk);
+         } else if (chunk != null) {
+            this.changed.put(key, this.tick);
          }
       }
    }
@@ -63,8 +65,39 @@ final class Taking {
    void leaving(LevelChunk chunk) {
       if (this.changed.containsKey(key(chunk))) {
          this.changed.remove(key(chunk));
-         this.take(chunk);
+         if (this.lit(chunk)) {
+            this.take(chunk);
+         }
       }
+   }
+
+   /**
+    * Whether the chunk's light has come: it does so after its blocks, later still while many chunks come. Without it the air
+    * over the ground would be kept as dark, which is as solid.
+    */
+   private boolean lit(LevelChunk chunk) {
+      if (!this.level.dimensionType().hasSkyLight()) {
+         return true;
+      }
+
+      int first = chunk.getSectionYFromSectionIndex(0);
+      DataLayer[] light = new DataLayer[chunk.getSectionsCount()];
+      boolean any = false;
+      boolean empty = true;
+      for (int s = 0; s < light.length; s++) {
+         light[s] = this.level.getLightEngine().getLayerListener(LightLayer.SKY).getDataLayerData(SectionPos.of(chunk.getPos(), first + s));
+         any |= light[s] != null;
+         empty &= chunk.getSection(s).hasOnlyAir();
+      }
+
+      int dark = 0;
+      for (int column = 0; column < 256; column++) {
+         int y = chunk.getHeight(Heightmap.Types.WORLD_SURFACE, column & 15, column >> 4) + 1;
+         int s = (y >> 4) - first;
+         dark += s >= 0 && s < light.length && light[s] != null && light[s].get(column & 15, y & 15, column >> 4) < 15 ? 1 : 0;
+      }
+
+      return empty || any && dark <= 64;
    }
 
    private void take(LevelChunk chunk) {

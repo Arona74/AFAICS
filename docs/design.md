@@ -309,12 +309,8 @@ More flicker than in step 3: trees and rock now show on the surface. (The packs 
 
 ### Step 5: first release
 
-- 26.1.2 Fabric: built 29 December 2026, see below; not seen in game by the user yet.
-- Nether and End, resizing, changing dimension, reloading packs.
-- Settings page, progress display, clear messages when Voxy or DH is installed.
-- Worlds explored before the mod was installed: their saved chunks read in.
-- Checks without wgaccel, without FreeTerraForged and without Iris, so that no missing mod crashes the game.
-- Singleplayer; on servers, only what the player has seen.
+- 26.1.2 Fabric: works in game (29 December 2026), see below.
+- Done and tested on 29 December 2026, not yet seen in game by the user (see "Everything around it"): Nether and End, resizing, changing dimension, reloading packs; settings page, progress, messages; saved chunks of worlds explored before; missing mods; servers with only what the player has seen.
 
 **Fabric 26.1.2 (29 December 2026).** Almost all code is shared (`common/src`); what the versions do differently is in one class for each (`platform/Mc`, `McIris`) and a few mixins. What was new on 26.1.2:
 
@@ -374,6 +370,28 @@ Without a pack: 1.1 (before the plants 1.7 to 2.4). Photon and Solas are up to 2
 - Land that is on disk never makes the generator work out its piece of country.
 - A world waits until the threads of the last visit have closed its files. Before, going back in within two or three seconds had two sets of threads writing in the same ones.
 - Tests: `CHECKED=true` reads back every tile that is written and compares it; `LANDVERSION=2` acts as another version; `KEEP=false` makes all anew.
+
+**Everything around it** (29 December 2026; `WORLD=setup ./run-test.sh`, `test/SetupTest`). One test does what a player may do around the far land, with whatever mods are there: other window sizes, Nether, End and back, a pack (Complementary) loaded and taken out, textures loaded again, settings changed, far land off and on, leaving and joining again.
+
+| Mods | 1.21.1 NeoForge | 26.1.2 Fabric |
+|---|---|---|
+| None but this one (and Fabric API) | passed | passed |
+| Iris, Sodium, wgaccel, no FreeTerraForged | passed | passed |
+| Conquest ReTerraForged, all its mods, Helian | - | passed; two later runs ended in a crash of Conquest of the Birds (its maggot particle) |
+| FreeTerraForged, wgaccel, no Iris or Sodium | passed | not run |
+| FreeTerraForged, Iris, Sodium, no wgaccel | passed | not run |
+| None, on a server (NeoForge 21.1.265, the jar there too) | passed: seen chunks are back after joining again | not run |
+| Beside Neo-Voxy | off, says so in the chat | not run |
+
+- **Settings** (`Settings`, `render/SettingsPage`): `config/afaics.properties`; page in the loader's list of mods (Mod Menu on Fabric) or behind a key without a default. Changes count when the page is closed; most of them open the world's far land anew, which takes about a second once it is all on disk. Shader packs are loaded again when the distance or the switch changes: they read our distance only then.
+- **Distance** is the number of levels, 3 to 6 (7,168 to 57,344 blocks). The shader takes the last level from the texture's layers. Without a pack, land that ends nearer than the haze hides it fades into the haze over its last third.
+- **Progress**: a line in the corner once more than 200 tiles have been missing for 3 seconds, until none is.
+- **Messages** in the chat: Voxy or DH installed, a pack without far land, drawing failed.
+- **Worlds nothing makes far land for** (`near/SavedChunks`): finished chunks are read from the world's own files, 1.18 or later, out to the 880 blocks of the near land. About 8 ms of thread time a chunk once, then from our own files. Nothing is written to the world's files, nor are missing region files made (the game would, when asked for such a chunk).
+- With few chunks known beyond the game's own, its fog stays and without a pack no far land is drawn: behind the fog it only showed how white that is.
+- **Servers**: `afaics/servers/<address>-<hash of the seed>/<dimension>` in the game folder. The hash tells the worlds behind one address apart. A dimension's name may not lead out of the folder.
+- The Nether has no far land.
+- **Chunks without light:** the game's light comes after a chunk's blocks. A chunk left before that, by teleporting, was kept with all its air dark, which counts as solid: bare dark ground without plants, for good (up to 21 of 28,859 chunks in the test worlds, on both versions). Now a chunk is taken only once its light is there (`render/Taking`), and those kept wrongly are left out when read and made again (`Chunk.dark`).
 
 ### Step 6: servers
 

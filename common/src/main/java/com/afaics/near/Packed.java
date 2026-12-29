@@ -274,6 +274,16 @@ public final class Packed {
          return this.states[this.wide ? (this.raw[at + i * 2] & 255) << 8 | this.raw[at + i * 2 + 1] & 255 : this.raw[at + i] & 255];
       }
 
+      /** Whether the sky's light was missing: nothing is over the highest layer, so it cannot be buried. */
+      boolean dark() {
+         int buried = 0;
+         for (int column = 0; column < 256; column++) {
+            buried += this.block(column & 15, this.top - 1, column >> 4) == Names.BURIED ? 1 : 0;
+         }
+
+         return buried > 64;
+      }
+
       public int light(int x, int y, int z) {
          if (y < this.bottom || y >= this.top) {
             return y < this.bottom ? 0 : 15;

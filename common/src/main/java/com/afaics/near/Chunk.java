@@ -10,6 +10,8 @@ final class Chunk {
    final int z;
    final byte[] packed;
    final byte source;
+   /** The game's light was missing when it was taken: what is open sky counts as solid. Not to be used. */
+   final boolean dark;
    /** Per square (z * 4 + x): the ground's height, that of its water (NaN: dry). */
    final float[] ground = new float[16];
    final float[] water = new float[16];
@@ -28,6 +30,7 @@ final class Chunk {
       this.packed = packed;
       this.source = source;
       Packed.View view = new Packed.View(packed);
+      this.dark = source == REAL && view.dark();
       for (int square = 0; square < 16; square++) {
          this.square(view, looks, square);
       }

@@ -77,7 +77,7 @@ public class DHCompatMixin implements IrisLink.Holder {
    @Inject(method = "getRenderDistance", at = @At("HEAD"), cancellable = true)
    private static void afaics$distance(CallbackInfoReturnable<Integer> info) {
       if (Afaics.active()) {
-         info.setReturnValue(FarView.DISTANCE);
+         info.setReturnValue(FarView.distance());
       }
    }
 

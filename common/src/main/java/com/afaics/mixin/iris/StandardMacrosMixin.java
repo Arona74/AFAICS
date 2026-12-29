@@ -16,7 +16,7 @@ public class StandardMacrosMixin {
    @WrapOperation(method = "createStandardEnvironmentDefines",
       at = @At(value = "INVOKE", target = "Lnet/irisshaders/iris/platform/IrisPlatformHelpers;isModLoaded(Ljava/lang/String;)Z"))
    private static boolean afaics$announce(IrisPlatformHelpers platform, String mod, Operation<Boolean> original) {
-      Afaics.start(platform::isModLoaded);
+      Afaics.start(platform::isModLoaded, platform.getConfigDir());
       return "distanthorizons".equals(mod) && Afaics.active() || original.call(platform, mod);
    }
 }

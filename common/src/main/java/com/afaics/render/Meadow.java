@@ -1,6 +1,7 @@
 package com.afaics.render;
 
 import com.afaics.Afaics;
+import com.afaics.Settings;
 import com.afaics.iris.IrisLink;
 import com.afaics.near.Looks;
 import com.afaics.near.Names;
@@ -42,7 +43,7 @@ import org.lwjgl.system.MemoryUtil;
  */
 public final class Meadow {
    /** How wide the ring is, in blocks; 0: none. */
-   private static final int WIDTH = Integer.getInteger("afaics.meadow", 128);
+   private final int width = Settings.meadow();
    /** Faces a plant may have: the models have up to 54, mostly pairs, one for each side of a leaf. */
    private static final int MOST = 8;
    /** A corner: place, colour, texture, light, normal, then what packs want: block, middle of the texture, tangent, middle of the block. */
@@ -131,8 +132,13 @@ public final class Meadow {
       GL30C.glBindVertexArray(bound);
    }
 
+   /** Whether it is still as wide as the player wants it. */
+   boolean fits() {
+      return this.width == Settings.meadow();
+   }
+
    static boolean wanted() {
-      return WIDTH > 0;
+      return Settings.meadow() > 0;
    }
 
    private static int make(int faces) {
@@ -309,8 +315,8 @@ public final class Meadow {
    }
 
    /** How many sixteenths of a chunk's plants are shown this far away. */
-   private static int steps(double distance, double edge) {
-      double part = 1 - Math.max(0, distance - edge) / WIDTH;
+   private int steps(double distance, double edge) {
+      double part = 1 - Math.max(0, distance - edge) / this.width;
       return part <= 0 ? 0 : Math.min(STEPS, (int)Math.ceil(part * STEPS));
    }
 
@@ -335,7 +341,7 @@ public final class Meadow {
       this.plannedX = cameraX;
       this.plannedZ = cameraZ;
       double edge = FarView.game();
-      int reach = (int)Math.ceil((edge + WIDTH) / 16) + 1;
+      int reach = (int)Math.ceil((edge + this.width) / 16) + 1;
       int cx = (int)Math.floor(cameraX / 16);
       int cz = (int)Math.floor(cameraZ / 16);
       List<Wanted> wanted = new ArrayList<>();
@@ -379,7 +385,7 @@ public final class Meadow {
       for (Iterator<Map.Entry<Long, Patch>> all = this.patches.entrySet().iterator(); all.hasNext();) {
          Patch patch = all.next().getValue();
          double distance = distance(patch.wanted.x, patch.wanted.z, cameraX, cameraZ);
-         if (!this.fits(patch.wanted) || distance > edge + WIDTH + 48 || distance < edge - NEARER - 24) {
+         if (!this.fits(patch.wanted) || distance > edge + this.width + 48 || distance < edge - NEARER - 24) {
             this.pieces.give(patch.at, patch.faces);
             all.remove();
          }
@@ -518,7 +524,7 @@ public final class Meadow {
       int far = GL20C.glGetUniformLocation(program, "far");
       float before = far < 0 ? 0 : GL20C.glGetUniformf(program, far);
       if (far >= 0) {
-         GL20C.glUniform1f(far, before + WIDTH * 2 + 64);
+         GL20C.glUniform1f(far, before + this.width * 2 + 64);
       }
 
       GL32C.nglMultiDrawElementsBaseVertex(GL11C.GL_TRIANGLES, MemoryUtil.memAddress(this.counts, 0), GL11C.GL_UNSIGNED_INT, MemoryUtil.memAddress(this.starts, 0), this.counts.position(),

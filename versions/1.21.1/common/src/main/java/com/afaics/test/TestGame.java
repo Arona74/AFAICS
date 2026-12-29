@@ -73,6 +73,16 @@ final class TestGame {
       player.teleportTo(player.getServer().overworld(), x, y, z, yaw, pitch);
    }
 
+   static void go(ServerPlayer player, net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> to, double x, double y, double z, float yaw, float pitch) {
+      player.teleportTo(player.getServer().getLevel(to), x, y, z, yaw, pitch);
+   }
+
+   /** The game's own kind of world, seed 0. */
+   static void normal(Minecraft game, String name) {
+      LevelSettings settings = new LevelSettings(name, GameType.CREATIVE, false, Difficulty.PEACEFUL, true, new GameRules(), WorldDataConfiguration.DEFAULT);
+      game.createWorldOpenFlows().createFreshLevel(name, settings, new WorldOptions(0L, true, false), WorldPresets::createNormalWorldDimensions, new TitleScreen());
+   }
+
    static void flat(Minecraft game) {
       LevelSettings settings = new LevelSettings("afaics-test", GameType.CREATIVE, false, Difficulty.PEACEFUL, true, new GameRules(), WorldDataConfiguration.DEFAULT);
       game.createWorldOpenFlows().createFreshLevel("afaics-test-" + System.currentTimeMillis(), settings, new WorldOptions(0L, false, false), registries -> {

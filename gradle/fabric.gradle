@@ -22,6 +22,8 @@ configurations {
 dependencies {
     implementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+    // Optional at run time, never copied into the jar: Mod Menu (copy its jar into libs/ to build).
+    compileOnly rootProject.files("libs/${modmenu_jar}")
     common(project(path: sibling('common'))) { transitive = false }
     shadowCommon(project(path: sibling('common'), configuration: 'transformProductionFabric')) { transitive = false }
 }

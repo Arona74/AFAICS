@@ -1,6 +1,8 @@
 package com.afaics.render;
 
+import com.afaics.Settings;
 import com.afaics.platform.Mc;
+import com.afaics.surface.Levels;
 import org.joml.Matrix4fc;
 import org.lwjgl.opengl.GL11C;
 import org.lwjgl.opengl.GL20C;
@@ -33,6 +35,7 @@ final class OwnPass implements Pass {
       uniform bool water;
       uniform sampler2D gameDepth;
       uniform float thick;
+      uniform float last;
       out vec4 result;
       void main() {
           // Water comes after the game's solid land, which has its own depth: not over it.
@@ -40,6 +43,8 @@ final class OwnPass implements Pass {
               discard;
           }
           float haze = 1.0 - exp(-length(place) * thick);
+          // Land that ends nearer than the haze hides it ends in the haze all the same.
+          haze = max(haze, smoothstep(0.65, 0.95, length(place.xz) * last));
           result = vec4(mix(colour.rgb, fog, haze), colour.a);
       }
       """;
@@ -64,6 +69,7 @@ final class OwnPass implements Pass {
       GL20C.glUniform1i(GL20C.glGetUniformLocation(this.program, "water"), water ? 1 : 0);
       Units.bind(Units.GAME_DEPTH, GL11C.GL_TEXTURE_2D, Mc.depth());
       GL20C.glUniform1f(GL20C.glGetUniformLocation(this.program, "thick"), FarView.haze ? 1 / 20_000.0F : 0);
+      GL20C.glUniform1f(GL20C.glGetUniformLocation(this.program, "last"), FarView.haze && Settings.levels < Levels.MOST ? 1.0F / FarView.reach() : 0);
       float[] fog = Mc.fogColour();
       GL20C.glUniform3f(GL20C.glGetUniformLocation(this.program, "fog"), fog[0], fog[1], fog[2]);
       return true;

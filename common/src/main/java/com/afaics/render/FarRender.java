@@ -92,6 +92,22 @@ public final class FarRender {
       return rough < 0 || halves < 0 ? -1 : rough + halves;
    }
 
+   /** The part of the surface that is there, 0 to 1; -1: there is none in this world, or not yet. */
+   public static float there() {
+      FarWorld world = FarWorld.current();
+      return world == null || world.surface() == null ? -1 : world.surface().there();
+   }
+
+   /** Whether the shader pack in use has no place for far land. */
+   static boolean unsupported() {
+      return packed() && IrisLink.pass() == null;
+   }
+
+   /** Whether it could not be drawn and is off until the game is started again. */
+   public static boolean failed() {
+      return failed;
+   }
+
    /** Pieces of work left for the blocks near by; -1: not known. */
    public static int nearMissing() {
       FarWorld world = FarWorld.current();
@@ -127,7 +143,7 @@ public final class FarRender {
    public static String report() {
       FarWorld world = FarWorld.current();
       return surfaceGpu == null ? "no surface" : (world == null || world.nearGpu == null ? "" : world.nearGpu.report() + "; " + (world.meadow == null ? "" : world.meadow.report() + "; ")) + String.format(java.util.Locale.ROOT, "%,d triangles, %d tiles missing, %d MB of graphics memory", surfaceGpu.triangles(),
-         missing(), SurfaceGpu.megabytes());
+         missing(), surfaceGpu.megabytes());
    }
 
    /** view: the camera's rotation; projection: the game's. */
@@ -147,6 +163,7 @@ public final class FarRender {
       } catch (RuntimeException failure) {
          failed = true;
          Afaics.LOG.error("The far land could not be drawn; off for this session", failure);
+         Afaics.say("afaics.say.failed");
       }
    }
 
@@ -163,15 +180,21 @@ public final class FarRender {
          }
 
          // Without land the depth is still cleared: packs read it.
+         Surface there = world == null ? null : world.surface();
+         if (surfaceGpu != null && there != null && surfaceGpu.levels != there.levels) {
+            surfaceGpu.free();
+            surfaceGpu = null;
+         }
+
          if (world != null && surfaceGpu == null) {
-            surfaceGpu = new SurfaceGpu();
+            surfaceGpu = new SurfaceGpu(there == null ? 1 : there.levels);
          }
 
          if (world != null && world.nearGpu == null) {
             world.nearGpu = new NearGpu(world);
          }
 
-         surface = world == null ? null : world.surface();
+         surface = there;
       }
 
       Matrix4f projection = pass == OWN ? FarView.projection(game) : IrisLink.projection();
@@ -189,6 +212,12 @@ public final class FarRender {
 
          world.nearGpu.send(surface, x, z);
          world.nearGpu.look(view, projection, x, y, z);
+      }
+
+      // With the game's fog at the end of its chunks, land behind would only show how white that is.
+      if (world != null && pass == OWN && !FarWorld.present()) {
+         Mc.restore(before);
+         return;
       }
 
       size();

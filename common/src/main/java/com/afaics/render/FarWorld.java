@@ -1,13 +1,18 @@
 package com.afaics.render;
 
 import com.afaics.Afaics;
+import com.afaics.Settings;
+import com.afaics.api.BlockLand;
 import com.afaics.api.FarLand;
 import com.afaics.api.FarLands;
+import com.afaics.iris.IrisLink;
+import com.afaics.mixin.BiomeManagerAccessor;
 import com.afaics.near.FarTiles;
 import com.afaics.near.FineTiles;
 import com.afaics.near.Halves;
 import com.afaics.near.Names;
 import com.afaics.near.Near;
+import com.afaics.near.SavedChunks;
 import com.afaics.platform.Mc;
 import com.afaics.surface.Crew;
 import com.afaics.surface.Surface;
@@ -29,8 +34,8 @@ import net.minecraft.world.level.storage.LevelResource;
 public final class FarWorld {
    /** -Dafaics.near=false: the surface alone. */
    private static final boolean BLOCKS = !"false".equals(System.getProperty("afaics.near"));
-   /** -Dafaics.halves=false: no larger blocks beyond the near ones. */
-   private static final boolean HALVES = !"false".equals(System.getProperty("afaics.halves"));
+   /** -Dafaics.remote=true: as if the world were a server's. */
+   private static final boolean REMOTE = Boolean.getBoolean("afaics.remote");
    /** -Dafaics.keep=false: the far surface is made anew every time. */
    private static final boolean KEEP = !"false".equals(System.getProperty("afaics.keep"));
    private static final Colours COLOURS = new Colours();
@@ -64,14 +69,13 @@ public final class FarWorld {
 
    private FarWorld(ClientLevel level, ServerLevel own, Path folder) throws IOException {
       Files.createDirectories(folder);
-      Names names = new Names(folder.resolve("names.txt"), own.registryAccess());
+      Names names = new Names(folder.resolve("names.txt"), level.registryAccess());
       this.folder = folder;
       this.names = names;
       this.looks = new BlockLooks(names, COLOURS);
       this.near = new Near(folder, names, this.looks);
       this.taking = new Taking(level, this.near);
-      int threads = Integer.getInteger("afaics.threads", Math.clamp(Runtime.getRuntime().availableProcessors() / 2, 1, 8));
-      this.crew = new Crew(threads, thread -> this.work(own, thread), this::end);
+      this.crew = new Crew(Settings.crew(), thread -> this.work(own, thread), this::end);
    }
 
    /** One piece of work for one of the threads. */
@@ -81,10 +85,18 @@ public final class FarWorld {
             return false;
          }
 
-         FarLand land = FarLands.open(own);
+         FarLand land = null;
+         BlockLand saved = null;
+         try {
+            land = own == null ? null : FarLands.open(own);
+            saved = own == null || land != null ? null : new SavedChunks(own);
+         } catch (RuntimeException | LinkageError failure) {
+            Afaics.LOG.error("The far land of this world could not be opened: only chunks seen before are shown", failure);
+         }
+
          this.land = land;
          if (land == null) {
-            Afaics.LOG.info("Nothing makes far land for this world: only chunks seen before are shown");
+            Afaics.LOG.info("Nothing makes far land for this world: only chunks {} are shown", saved == null ? "seen before" : "that are saved");
          } else {
             try {
                this.fine = land.blocks() == null ? null : new FineTiles(this.folder.resolve("surface"), this.names, land.blocks().version());
@@ -94,7 +106,7 @@ public final class FarWorld {
             }
 
             try {
-               this.halves = land.blocks() == null || !BLOCKS || !HALVES ? null : new Halves(this.folder.resolve("half"), this.near, this.names, this.looks, land.blocks().version());
+               this.halves = land.blocks() == null || !BLOCKS || !Settings.halves() ? null : new Halves(this.folder.resolve("half"), this.near, this.names, this.looks, land.blocks().version());
             } catch (IOException failure) {
                Afaics.LOG.error("The larger blocks cannot be kept on disk: there are none", failure);
             }
@@ -102,7 +114,7 @@ public final class FarWorld {
             this.surface = new Surface(land, this.near, this.halves, this.fine, this.far, COLOURS);
          }
 
-         this.near.open(land == null || !BLOCKS ? null : land.blocks());
+         this.near.open(!BLOCKS ? null : land == null ? saved : land.blocks());
          this.opened = true;
          return true;
       }
@@ -158,6 +170,11 @@ public final class FarWorld {
    }
 
    Meadow meadow() {
+      if (this.meadow != null && !this.meadow.fits()) {
+         this.meadow.free();
+         this.meadow = null;
+      }
+
       if (this.meadow == null && Meadow.wanted() && BLOCKS) {
          this.meadow = new Meadow(this, this.names);
       }
@@ -177,9 +194,24 @@ public final class FarWorld {
       return COLOURS;
    }
 
-   /** Null: none (a server's world, for now). */
+   /** Where a server's dimension is kept, or null. One address may lead to several worlds: they are told apart by their seed's hash. */
+   private static Path remote(Minecraft game) {
+      String address = REMOTE ? "test" : game.getCurrentServer() == null ? null : game.getCurrentServer().ip;
+      if (address == null) {
+         return null;
+      }
+
+      long seed = ((BiomeManagerAccessor)level.getBiomeManager()).afaics$seed();
+      return game.gameDirectory.toPath().resolve("afaics").resolve("servers").resolve(address.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9.-]", "_") + "-" + Long.toHexString(seed));
+   }
+
+   /** Null: none. */
    static FarWorld current() {
       if (!Afaics.active() || FarRender.testing()) {
+         if (level != null) {
+            leave();
+         }
+
          return null;
       }
 
@@ -187,12 +219,26 @@ public final class FarWorld {
       if (game.level != level) {
          leave();
          level = game.level;
-         IntegratedServer server = game.getSingleplayerServer();
-         ServerLevel own = level == null || server == null || level.dimensionType().hasCeiling() ? null : server.getLevel(level.dimension());
-         if (own != null) {
-            String[] name = Mc.name(level.dimension()).split(":", 2);
-            pending = server.getWorldPath(LevelResource.ROOT).resolve("afaics").resolve(name[0]).resolve(name[1]).toAbsolutePath().normalize();
-            pendingOwn = own;
+         if (level != null && !level.dimensionType().hasCeiling()) {
+            IntegratedServer server = REMOTE ? null : game.getSingleplayerServer();
+            Path root = server == null ? remote(game) : server.getWorldPath(LevelResource.ROOT).resolve("afaics");
+            if (root != null) {
+               String[] name = Mc.name(level.dimension()).split(":", 2);
+               root = root.toAbsolutePath().normalize();
+               pending = root.resolve(name[0]).resolve(name[1]).normalize();
+               // (A server names its dimensions: "..:../.." must not lead out of the folder.)
+               pending = pending.startsWith(root) && !pending.equals(root) ? pending : null;
+               pendingOwn = server == null ? null : server.getLevel(level.dimension());
+               // (Switched on in the middle of a world: the game's chunks came long ago.)
+               if (game.player != null) {
+                  int reach = game.options.getEffectiveRenderDistance() + 1;
+                  int x = game.player.getBlockX() >> 4;
+                  int z = game.player.getBlockZ() >> 4;
+                  for (int c = 0; c < (2 * reach + 1) * (2 * reach + 1); c++) {
+                     EARLY.add(new int[]{x - reach + c % (2 * reach + 1), z - reach + c / (2 * reach + 1)});
+                  }
+               }
+            }
          }
       }
 
@@ -213,8 +259,27 @@ public final class FarWorld {
       return current;
    }
 
+   /** The settings changed. again: the world's far land has to be opened anew for them; packs: they are told of it. */
+   public static void settings(boolean again, boolean packs) {
+      Afaics.turn();
+      if (again) {
+         leave();
+      }
+
+      current();
+      if (packs && Afaics.iris()) {
+         IrisLink.reload();
+      }
+   }
+
    /** Every client tick. */
    public static void tick() {
+      if (Minecraft.getInstance().player != null) {
+         for (var line = Afaics.said(); line != null; line = Afaics.said()) {
+            Mc.say(line);
+         }
+      }
+
       FarWorld world = current();
       if (world != null && BLOCKS) {
          world.taking.tick();
@@ -238,7 +303,7 @@ public final class FarWorld {
 
    /** Whether there is far land in this world: with chunks missing beyond the game's, the fog would hide nothing. */
    public static boolean present() {
-      return FarRender.testing() || current != null && (current.surface != null || current.near.wide());
+      return FarRender.testing() || current != null && (current.surface != null || current.near.wide(Minecraft.getInstance().options.getEffectiveRenderDistance()));
    }
 
    private static void forget() {

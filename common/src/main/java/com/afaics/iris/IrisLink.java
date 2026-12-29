@@ -25,6 +25,17 @@ public final class IrisLink {
       return Iris.getPipelineManager().getPipelineNullable() instanceof IrisRenderingPipeline;
    }
 
+   /** The pack anew: it reads some of what we tell it only then. */
+   public static void reload() {
+      if (packInUse()) {
+         try {
+            Iris.reload();
+         } catch (java.io.IOException failure) {
+            Afaics.LOG.error("The shader pack could not be loaded again", failure);
+         }
+      }
+   }
+
    public static boolean shadows() {
       return ShadowRenderingState.areShadowsCurrentlyBeingRendered();
    }
@@ -80,6 +91,7 @@ public final class IrisLink {
    public static PackPass make(IrisRenderingPipeline pipeline) {
       if (pipeline.getDHTerrainShader().isEmpty()) {
          Afaics.LOG.warn("This shader pack has no support for distant land: none is drawn with it");
+         Afaics.say("afaics.say.pack");
          return null;
       }
 
@@ -89,6 +101,7 @@ public final class IrisLink {
          return pass;
       } catch (RuntimeException failure) {
          Afaics.LOG.error("The shader pack's programs for distant land do not work: none is drawn with it", failure);
+         Afaics.say("afaics.say.pack");
          return null;
       }
    }

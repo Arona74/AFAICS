@@ -7,7 +7,8 @@ import com.afaics.api.SurfaceTile;
  * tiles of a level are {@link SurfaceTile#CELLS} of its points a side; positions are in tiles.
  */
 public final class Levels {
-   public static final int COUNT = 6;
+   /** The most there can be; {@link com.afaics.Settings#levels}: those a world has. */
+   public static final int MOST = 6;
    /** Points a side kept per level (a power of two: a point's place is its position, wrapped). */
    public static final int POINTS = 1024;
    public static final int KEPT = POINTS / SurfaceTile.CELLS;
@@ -39,7 +40,7 @@ public final class Levels {
    }
 
    /** How far the last level reaches, in blocks. */
-   public static int reach() {
-      return REACH * spacing(COUNT - 1);
+   public static int reach(int levels) {
+      return REACH * spacing(levels - 1);
    }
 }

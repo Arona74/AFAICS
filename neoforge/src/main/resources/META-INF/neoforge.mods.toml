@@ -6,7 +6,7 @@ license="MIT"
 modId="afaics"
 version="${mod_version}"
 displayName="AFAICS"
-description='''As Far As I Can See: distant land. This version only draws a test landscape, to check shader packs.'''
+description='''As Far As I Can See: distant land, with or without a shader pack.'''
 
 [[mixins]]
 config="afaics.mixins.json"

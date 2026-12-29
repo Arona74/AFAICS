@@ -185,9 +185,9 @@ public final class Near {
       }
    }
 
-   /** Whether clearly more is known than the largest square of chunks the game could show at 16 chunks. */
-   public boolean wide() {
-      return this.chunks.size() > 1500;
+   /** Whether clearly more is known than the game itself shows, this many chunks far. */
+   public boolean wide(int game) {
+      return this.chunks.size() > 1.3 * (2 * game + 3) * (2 * game + 3);
    }
 
    /** Pieces of work left; -1: not known yet. */
@@ -274,7 +274,8 @@ public final class Near {
    }
 
    private void keep(int x, int z, byte[] packed, byte source) {
-      if (this.put(new Chunk(x, z, packed, source, this.looks), false)) {
+      Chunk chunk = new Chunk(x, z, packed, source, this.looks);
+      if (!chunk.dark && this.put(chunk, false)) {
          this.store.write(x, z, new Store.Kept(packed, source, source == Chunk.REAL ? 0 : this.version));
       }
    }
@@ -462,9 +463,12 @@ public final class Near {
          Store.Kept kept = this.store.read(x, z);
          if (kept != null && (kept.source() == Chunk.REAL || this.land == null || kept.version() == this.version)) {
             try {
-               this.put(new Chunk(x, z, kept.packed(), kept.source(), this.looks), false);
-               read++;
-               continue;
+               Chunk chunk = new Chunk(x, z, kept.packed(), kept.source(), this.looks);
+               if (!chunk.dark) {
+                  this.put(chunk, false);
+                  read++;
+                  continue;
+               }
             } catch (RuntimeException broken) {
                // Made again.
             }

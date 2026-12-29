@@ -1,19 +1,29 @@
 package com.afaics.render;
 
+import com.afaics.Settings;
 import com.afaics.platform.Mc;
+import com.afaics.surface.Levels;
 import net.minecraft.client.Minecraft;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 
 /** How far the far land goes and the projection it is drawn with. */
 public final class FarView {
-   /** The distance told to packs, in blocks: their haze is set by it. */
-   public static final int DISTANCE = 30_000;
    private static final float FAR = 80_000.0F;
    /** Our own haze (packs have theirs); off to measure the land itself. */
    public static boolean haze = true;
 
    private FarView() {
+   }
+
+   /** The distance told to packs, in blocks: their haze is set by it. */
+   public static int distance() {
+      return Math.min(30_000, reach());
+   }
+
+   /** Where the last land is. */
+   static int reach() {
+      return Levels.reach(Settings.levels);
    }
 
    /** The nearest far land drawn: well inside the game's own chunks, and as far out as that allows (depth precision). */
