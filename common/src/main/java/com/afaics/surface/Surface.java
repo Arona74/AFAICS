@@ -3,6 +3,7 @@ package com.afaics.surface;
 import com.afaics.Afaics;
 import com.afaics.api.FarLand;
 import com.afaics.api.SurfaceTile;
+import com.afaics.near.FarTiles;
 import com.afaics.near.FineTiles;
 import com.afaics.near.Halves;
 import com.afaics.near.Near;
@@ -24,6 +25,7 @@ public final class Surface {
    private static final long LOOK = 200_000_000L;
    private static final long REPAINT = 500_000_000L;
 
+   /** old: made again in its place; fine: made of these. */
    private record Wanted(int level, int x, int z, double order, SurfaceTile old, SurfaceTile[] fine) {
       Wanted(int level, int x, int z, double order) {
          this(level, x, z, order, null, null);
@@ -46,6 +48,12 @@ public final class Surface {
    private final Near near;
    /** The exact tiles kept, or null. */
    private final FineTiles kept;
+   /** All levels as they were made, or null. */
+   private final FarTiles far;
+   /** Looked for on disk and not found. */
+   private final Set<Long> absent = ConcurrentHashMap.newKeySet();
+   private volatile AtomicInteger nextRead = new AtomicInteger();
+   private int outdated;
    /** The larger blocks around those, which come with the exact tiles; or null. */
    private final Halves halves;
    /** Nearer than this the exact tiles are not asked for: the blocks say more. */
@@ -54,6 +62,8 @@ public final class Surface {
    private static final double SWEPT = 8000;
    private static final double RING = 16384;
    private static final double SWEEP_ORDER = 1.0e6;
+   /** Land of another version, there but to be made again: after all that is missing. */
+   private static final double AGAIN = 1.0e7;
    private volatile List<Wanted> finer = List.of();
    private volatile AtomicInteger nextFiner = new AtomicInteger();
    private volatile boolean noFiner;
@@ -70,8 +80,9 @@ public final class Surface {
    /** The most missing since all were there. */
    private int most;
 
-   public Surface(FarLand land, Near near, Halves halves, FineTiles kept, Tile.Painter painter) {
+   public Surface(FarLand land, Near near, Halves halves, FineTiles kept, FarTiles far, Tile.Painter painter) {
       this.kept = kept;
+      this.far = far;
       this.halves = halves;
       this.land = land;
       this.near = near;
@@ -114,11 +125,7 @@ public final class Surface {
       for (int i; (i = next.get()) < list.size() && list.get(i).level >= finest && (swept || list.get(i).order < SWEEP_ORDER);) {
          Wanted tile = list.get(i);
          if (next.compareAndSet(i, i + 1) && this.busy.add(key(tile.level, tile.x, tile.z))) {
-            if (tile.order >= SWEEP_ORDER) {
-               this.ahead(list, i);
-            }
-
-            this.make(tile);
+            this.make(tile, list, i);
             return true;
          }
       }
@@ -133,6 +140,10 @@ public final class Surface {
       double z = (here.z + 0.5) * Levels.size(here.level);
       for (int i = from + 1; i < list.size(); i++) {
          Wanted next = list.get(i);
+         if (next.old == null && !this.absent(key(next.level, next.x, next.z))) {
+            continue;
+         }
+
          double nextX = (next.x + 0.5) * Levels.size(next.level);
          double nextZ = (next.z + 0.5) * Levels.size(next.level);
          if (Math.hypot(nextX - x, nextZ - z) > SWEPT) {
@@ -147,19 +158,74 @@ public final class Surface {
       }
    }
 
-   private void make(Wanted at) {
+   /** Whether it is known not to be on disk. */
+   private boolean absent(long key) {
+      return this.kept == null && this.far == null || this.absent.contains(key);
+   }
+
+   private SurfaceTile read(Wanted at, long key) {
+      if (this.absent(key)) {
+         return null;
+      }
+
+      SurfaceTile tile = at.level == 0 && this.kept != null ? this.kept.read(at.x, at.z) : null;
+      tile = tile == null && this.far != null ? this.far.read(at.level, at.x, at.z) : tile;
+      if (tile == null) {
+         this.absent.add(key);
+      }
+
+      return tile;
+   }
+
+   /** Reads the next tile that is on disk; false: all that are wanted have been looked for. */
+   public boolean load() {
+      List<Wanted> list = this.wanted;
+      AtomicInteger next = this.nextRead;
+      for (int i; (i = next.getAndIncrement()) < list.size();) {
+         Wanted at = list.get(i);
+         long key = key(at.level, at.x, at.z);
+         if (at.old != null || this.absent(key) || !this.busy.add(key)) {
+            continue;
+         }
+
+         SurfaceTile tile = this.read(at, key);
+         if (tile == null) {
+            this.busy.remove(key);
+            continue;
+         }
+
+         this.show(at, tile);
+         return true;
+      }
+
+      return false;
+   }
+
+   private void show(Wanted at, SurfaceTile tile) {
+      Tile made = new Tile(at.level, at.x, at.z, tile, at.level == 0 ? this.near.real(tile) : null);
+      made.paint(this.painter, this.paint);
+      this.made.add(made);
+   }
+
+   private void make(Wanted at, List<Wanted> list, int i) {
       long key = key(at.level, at.x, at.z);
       try {
          int size = Levels.size(at.level);
-         SurfaceTile tile = at.level == 0 && this.kept != null ? this.kept.read(at.x, at.z) : null;
+         SurfaceTile tile = at.old != null ? null : this.read(at, key);
          if (tile == null) {
+            if (at.order >= SWEEP_ORDER && this.land.sweep()) {
+               this.ahead(list, i);
+            }
+
             tile = new SurfaceTile(Levels.spacing(at.level), at.x * size, at.z * size);
             this.land.make(tile);
+            if (this.far != null) {
+               this.far.write(at.level, at.x, at.z, tile);
+               this.absent.remove(key);
+            }
          }
 
-         Tile made = new Tile(at.level, at.x, at.z, tile, at.level == 0 ? this.near.real(tile) : null);
-         made.paint(this.painter, this.paint);
-         this.made.add(made);
+         this.show(at, tile);
       } catch (java.util.concurrent.CancellationException closing) {
          this.busy.remove(key);
       } catch (RuntimeException | LinkageError failure) {
@@ -195,14 +261,17 @@ public final class Surface {
                   tile.exact = true;
                   if (this.kept != null) {
                      this.kept.write(at.x, at.z, tile);
+                     this.absent.remove(key);
                   }
                } else {
                   tile = Coarser.of(at.old, at.fine);
+                  if (this.far != null) {
+                     this.far.write(at.level, at.x, at.z, tile);
+                     this.absent.remove(key);
+                  }
                }
 
-               Tile made = new Tile(at.level, at.x, at.z, tile, at.level == 0 ? this.near.real(tile) : null);
-               made.paint(this.painter, this.paint);
-               this.made.add(made);
+               this.show(at, tile);
             } catch (java.util.concurrent.CancellationException closing) {
                this.busy.remove(key);
             } catch (RuntimeException | LinkageError failure) {
@@ -248,7 +317,7 @@ public final class Surface {
       }
 
       long now = System.nanoTime();
-      if (moved || now - this.looked > LOOK && this.missing != 0) {
+      if (moved || now - this.looked > LOOK && (this.missing != 0 || this.outdated != 0)) {
          this.looked = now;
          this.look(cameraX, cameraZ, lookX, lookZ, now);
       }
@@ -272,6 +341,7 @@ public final class Surface {
    private void look(double cameraX, double cameraZ, double lookX, double lookZ, long now) {
       List<Wanted> list = new ArrayList<>();
       int missing = 0;
+      int outdated = 0;
       boolean sweep = this.land.sweep();
       for (int level = Levels.COUNT - 1; level >= 0; level--) {
          int size = Levels.size(level);
@@ -282,11 +352,13 @@ public final class Surface {
                int z = this.firstZ[level] + dz;
                Tile tile = this.shown[slot(level, x, z)];
                long key = key(level, x, z);
-               if (tile != null && tile.x == x && tile.z == z || this.failed.contains(key)) {
+               boolean there = tile != null && tile.x == x && tile.z == z;
+               if (there && !tile.made.outdated || this.failed.contains(key)) {
                   continue;
                }
 
-               here++;
+               here += there ? 0 : 1;
+               outdated += there ? 1 : 0;
                if (this.busy.contains(key)) {
                   continue;
                }
@@ -301,7 +373,7 @@ public final class Surface {
                   order = SWEEP_ORDER + Math.floor((distance * size - SWEPT) / RING) * 10 + Math.atan2(offZ, offX);
                }
 
-               list.add(new Wanted(level, x, z, order));
+               list.add(there ? new Wanted(level, x, z, AGAIN + order, tile.made, null) : new Wanted(level, x, z, order));
             }
          }
 
@@ -314,6 +386,12 @@ public final class Surface {
       list.sort(java.util.Comparator.comparingDouble(Wanted::order));
       this.wanted = list;
       this.next = new AtomicInteger();
+      this.nextRead = new AtomicInteger();
+      if (this.outdated != 0 && outdated == 0) {
+         Afaics.LOG.info("All far land of another version made again {} s after opening", String.format(java.util.Locale.ROOT, "%.1f", (now - this.opened) / 1e9));
+      }
+
+      this.outdated = outdated;
       this.most = Math.max(this.most, missing);
       if (missing == 0 && this.most < 1000) {
          this.most = 0;
@@ -325,7 +403,7 @@ public final class Surface {
          }
 
          Afaics.LOG.info("Far land complete out to {} blocks; seconds to each level, roughest first, since the first tile:{} (first tile {} s after opening); {}", Levels.reach(),
-            times, String.format(java.util.Locale.ROOT, "%.1f", (this.first - this.opened) / 1e9), this.land.report());
+            times, String.format(java.util.Locale.ROOT, "%.1f", (this.first - this.opened) / 1e9), this.land.report() + (this.far == null ? "" : "; " + this.far.report()));
          Arrays.fill(this.complete, 0);
          this.first = now;
       }
@@ -344,7 +422,7 @@ public final class Surface {
                int x = this.firstX[level] + dx;
                int z = this.firstZ[level] + dz;
                Tile tile = this.shown(level, x, z);
-               if (tile == null || tile.made.exact && (level > 0 || this.halves == null || !this.halves.lacks(x, z))) {
+               if (tile == null || tile.made.outdated && level > 0 || tile.made.exact && (level > 0 || this.halves == null || !this.halves.lacks(x, z))) {
                   continue;
                }
 
@@ -365,7 +443,7 @@ public final class Surface {
                boolean all = true;
                for (int c = 0; c < 4 && all; c++) {
                   Tile child = this.shown(level - 1, x * 2 + (c & 1), z * 2 + (c >> 1));
-                  all = child != null && child.made.exact;
+                  all = child != null && child.made.exact && !child.made.outdated;
                   fine[c] = all ? child.made : null;
                }
 

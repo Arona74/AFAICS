@@ -6,7 +6,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -138,7 +137,11 @@ public final class Names {
    /** Before anything that uses new numbers is written. */
    synchronized void save() throws IOException {
       if (this.file != null && !this.unsaved.isEmpty()) {
-         Files.write(this.file, this.unsaved, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+         // (Not Files.write: an interrupted thread cannot.)
+         try (var file = new java.io.FileOutputStream(this.file.toFile(), true)) {
+            file.write((String.join("\n", this.unsaved) + "\n").getBytes(StandardCharsets.UTF_8));
+         }
+
          this.unsaved.clear();
       }
    }

@@ -4,7 +4,7 @@
 
 Distant land for Minecraft: blocks near you, a smooth surface far away, lit by your shader pack. It is meant to replace Voxy, not to run beside it.
 
-**Early test version.** In singleplayer it draws real blocks out to about 800 blocks, blocks twice as large out to at most 1,660, then a smooth surface out to 57,000 blocks. The large blocks turn into the surface once they are small on your screen, so they reach further when you zoom in. Rough land is there within half a minute; the large blocks and the exact surface under them follow over the next two minutes. In FreeTerraForged worlds all of it is made for you; in Conquest ReTerraForged worlds too, where the furthest land takes some minutes the first time. In other worlds you see only the chunks you have visited. The plan is in [docs/design.md](docs/design.md).
+**Early test version.** In singleplayer it draws real blocks out to about 800 blocks, blocks twice as large out to at most 1,660, then a smooth surface out to 57,000 blocks. The large blocks turn into the surface once they are small on your screen, so they reach further when you zoom in. Rough land is there within half a minute; the large blocks and the exact surface under them follow over the next two minutes. In FreeTerraForged worlds all of it is made for you; in Conquest ReTerraForged worlds too, where the furthest land takes some minutes the first time. All of it is kept with the world (some 100 to 200 MB) and is there within seconds the next time. In other worlds you see only the chunks you have visited. The plan is in [docs/design.md](docs/design.md).
 
 ## What it needs
 

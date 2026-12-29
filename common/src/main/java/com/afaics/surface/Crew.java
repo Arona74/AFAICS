@@ -24,6 +24,8 @@ public final class Crew {
                this.work(number, job);
             } finally {
                if (left.decrementAndGet() == 0) {
+                  // (Closing woke it with an interrupt, which would stop its writing.)
+                  Thread.interrupted();
                   end.run();
                }
             }

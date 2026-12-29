@@ -3,6 +3,7 @@ package com.afaics.render;
 import com.afaics.Afaics;
 import com.afaics.api.FarLand;
 import com.afaics.api.FarLands;
+import com.afaics.near.FarTiles;
 import com.afaics.near.FineTiles;
 import com.afaics.near.Halves;
 import com.afaics.near.Names;
@@ -13,6 +14,10 @@ import com.afaics.surface.Surface;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.server.IntegratedServer;
@@ -26,9 +31,17 @@ public final class FarWorld {
    private static final boolean BLOCKS = !"false".equals(System.getProperty("afaics.near"));
    /** -Dafaics.halves=false: no larger blocks beyond the near ones. */
    private static final boolean HALVES = !"false".equals(System.getProperty("afaics.halves"));
+   /** -Dafaics.keep=false: the far surface is made anew every time. */
+   private static final boolean KEEP = !"false".equals(System.getProperty("afaics.keep"));
    private static final Colours COLOURS = new Colours();
    private static ClientLevel level;
    private static FarWorld current;
+   /** Folders of worlds left whose threads have not finished: nobody else may open them yet. */
+   private static final Set<Path> ENDING = ConcurrentHashMap.newKeySet();
+   /** The world to open once its folder is free, and the chunks that came meanwhile. */
+   private static Path pending;
+   private static ServerLevel pendingOwn;
+   private static final List<int[]> EARLY = new ArrayList<>();
 
    final Near near;
    final BlockLooks looks;
@@ -43,6 +56,7 @@ public final class FarWorld {
    private final Path folder;
    private final Names names;
    private FineTiles fine;
+   private FarTiles far;
    /** The larger blocks around the near ones, or null. */
    volatile Halves halves;
    private volatile boolean opened;
@@ -74,6 +88,7 @@ public final class FarWorld {
          } else {
             try {
                this.fine = land.blocks() == null ? null : new FineTiles(this.folder.resolve("surface"), this.names, land.blocks().version());
+               this.far = land.blocks() == null || !KEEP ? null : new FarTiles(this.folder.resolve("far"), this.names, land.blocks().version());
             } catch (IOException failure) {
                Afaics.LOG.error("The far surface cannot be kept on disk", failure);
             }
@@ -84,7 +99,7 @@ public final class FarWorld {
                Afaics.LOG.error("The larger blocks cannot be kept on disk: there are none", failure);
             }
 
-            this.surface = new Surface(land, this.near, this.halves, this.fine, COLOURS);
+            this.surface = new Surface(land, this.near, this.halves, this.fine, this.far, COLOURS);
          }
 
          this.near.open(land == null || !BLOCKS ? null : land.blocks());
@@ -96,7 +111,7 @@ public final class FarWorld {
       boolean ready = this.land == null || this.land.ready();
       boolean sweep = this.land != null && this.land.sweep() && this.crew.size() >= 4;
       // Rough land everywhere, then the nearest blocks while others make the finer surface under and behind them.
-      if (surface != null && (surface.renew() || ready && surface.make(3, !sweep)) || this.near.quick()) {
+      if (surface != null && (surface.renew() || surface.load() || ready && surface.make(3, false)) || this.near.quick()) {
          return true;
       }
 
@@ -119,17 +134,26 @@ public final class FarWorld {
 
    /** The threads have stopped. */
    private void end() {
-      if (this.land != null) {
-         this.land.close();
-      }
+      try {
+         if (this.land != null) {
+            this.land.close();
+         }
 
-      this.near.close();
-      if (this.halves != null) {
-         this.halves.close();
-      }
+         this.near.close();
+         if (this.halves != null) {
+            this.halves.close();
+         }
 
-      if (this.fine != null) {
-         this.fine.close();
+         if (this.fine != null) {
+            this.fine.close();
+         }
+
+         if (this.far != null) {
+            this.far.close();
+            Afaics.LOG.info("{}", this.far.report());
+         }
+      } finally {
+         ENDING.remove(this.folder);
       }
    }
 
@@ -167,12 +191,23 @@ public final class FarWorld {
          ServerLevel own = level == null || server == null || level.dimensionType().hasCeiling() ? null : server.getLevel(level.dimension());
          if (own != null) {
             String[] name = Mc.name(level.dimension()).split(":", 2);
-            try {
-               current = new FarWorld(level, own, server.getWorldPath(LevelResource.ROOT).resolve("afaics").resolve(name[0]).resolve(name[1]));
-            } catch (IOException failure) {
-               Afaics.LOG.error("The world's far land could not be opened: there will be none", failure);
-            }
+            pending = server.getWorldPath(LevelResource.ROOT).resolve("afaics").resolve(name[0]).resolve(name[1]).toAbsolutePath().normalize();
+            pendingOwn = own;
          }
+      }
+
+      // (Back within seconds: the threads of the time before may still be writing there.)
+      if (pending != null && !ENDING.contains(pending)) {
+         try {
+            current = new FarWorld(level, pendingOwn, pending);
+            for (int[] chunk : EARLY) {
+               current.taking.changed(chunk[0], chunk[1]);
+            }
+         } catch (IOException failure) {
+            Afaics.LOG.error("The world's far land could not be opened: there will be none", failure);
+         }
+
+         forget();
       }
 
       return current;
@@ -190,6 +225,8 @@ public final class FarWorld {
       FarWorld world = Minecraft.getInstance().level == in ? current() : null;
       if (world != null) {
          world.taking.changed(chunkX, chunkZ);
+      } else if (pending != null && level == in) {
+         EARLY.add(new int[]{chunkX, chunkZ});
       }
    }
 
@@ -204,10 +241,18 @@ public final class FarWorld {
       return FarRender.testing() || current != null && (current.surface != null || current.near.wide());
    }
 
+   private static void forget() {
+      pending = null;
+      pendingOwn = null;
+      EARLY.clear();
+   }
+
    private static void leave() {
+      forget();
       if (current != null) {
          FarWorld old = current;
          current = null;
+         ENDING.add(old.folder);
          old.closed = true;
          if (old.surface != null) {
             old.surface.close();

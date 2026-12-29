@@ -19,6 +19,8 @@ public final class SurfaceTile {
    public final int z;
    /** Nothing better is to be had. */
    public boolean exact;
+   /** Made by another version of the land: shown until it is made again. The far land's own. */
+   public boolean outdated;
    /** Where the ground's top is (a full block at y 63: 64), at {@link #at}. */
    public final float[] ground = new float[SIDE * SIDE];
    /** Where water stands or, under dry land, would stand next to it: the same height as in the points around. NaN: no water near. */

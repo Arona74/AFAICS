@@ -361,6 +361,20 @@ Without a pack: 1.1 (before the plants 1.7 to 2.4). Photon and Solas are up to 2
 - Cost at 2560 x 1440 in Conquest, 16 chunks, `BORDER=300,0 ./run-test.sh`: 135 MB (160 set aside) and 136,000 faces in view; 0.1 to 0.2 ms a frame without a pack, 0.3 with Helian and Solas, 0.9 with Mellow, 1.0 with Photon, nothing measurable with Bliss. In a FreeTerraForged world: 27 MB, under 0.1 ms.
 - **Still open:** these plants cast no shadows. Past the ring, Bliss and Photon still show the steps of hills as dark lines.
 
+**Far land on disk** (`near/FarTiles`, 29 December 2026). Every tile of the six levels is kept as it was made, and read before anything else at the next visit, without waiting for the land's own programs.
+
+| All far land out to 57,344 blocks | First visit | Later visits |
+|---|---|---|
+| Conquest | 294 s | 2.4 to 4.4 s |
+| FreeTerraForged | 23 s | 2.2 s |
+
+- About 5 to 7 KB a tile: 38 MB for a place in Conquest, 58 MB in FreeTerraForged for two places far apart.
+- Kinds of ground go on learning after tiles with them are made, so they have one table of their own, written every 5 seconds if anything changed, and at the end. Their numbers are by chance and never used twice: after a crash a tile may be lost, never painted as something else.
+- Another version of the land's mod (or other settings of it): the old land shows at once and is made again piece by piece, after all that is missing.
+- Land that is on disk never makes the generator work out its piece of country.
+- A world waits until the threads of the last visit have closed its files. Before, going back in within two or three seconds had two sets of threads writing in the same ones.
+- Tests: `CHECKED=true` reads back every tile that is written and compares it; `LANDVERSION=2` acts as another version; `KEEP=false` makes all anew.
+
 ### Step 6: servers
 
 - Land sent by priority with a bandwidth limit, starting from wgaccel's existing channel.
