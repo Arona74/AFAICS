@@ -4,12 +4,12 @@
 
 Distant land for Minecraft: blocks near you, a smooth surface far away, lit by your shader pack. It is meant to replace Voxy, not to run beside it.
 
-**Early test version.** In singleplayer it draws real blocks out to about 900 blocks, then a smooth surface out to 57,000 blocks. Woods go on across the surface as colour and low mounds; its first 1,800 blocks are made twice, roughly at once and exactly over the next two minutes. In FreeTerraForged worlds all of it is made for you; in Conquest ReTerraForged worlds it should be too, but that has not been tried yet. In other worlds you see only the chunks you have visited. The plan is in [docs/design.md](docs/design.md).
+**Early test version.** In singleplayer it draws real blocks out to about 800 blocks, blocks twice as large out to at most 1,660, then a smooth surface out to 57,000 blocks. The large blocks turn into the surface once they are small on your screen, so they reach further when you zoom in. Rough land is there within half a minute; the large blocks and the exact surface under them follow over the next two minutes. In FreeTerraForged worlds all of it is made for you; in Conquest ReTerraForged worlds too, where the furthest land takes some minutes the first time. In other worlds you see only the chunks you have visited. The plan is in [docs/design.md](docs/design.md).
 
 ## What it needs
 
-- Minecraft 1.21.1 with NeoForge 21.1
-- [Worldgen Accelerator](https://github.com/Arona74/wgaccel) after 0.76.0, which makes the land
+- Minecraft 1.21.1 with NeoForge 21.1, or Minecraft 26.1.2 with Fabric and Fabric API
+- [Worldgen Accelerator](https://github.com/Arona74/wgaccel) 0.76.2 or later, which makes the land (0.76.1 works too, without the large blocks)
 - Optional: Iris with Sodium, and a shader pack that supports Distant Horizons
 
 It switches itself off when Voxy or Distant Horizons is installed: shader packs accept only one mod that draws distant land.
@@ -18,15 +18,18 @@ What it keeps of the land is in the `afaics` folder of the world. You can delete
 
 ## Building
 
-Java 21, and these files in `libs/` (they are not part of this repository):
+Java 21 and Java 25, and these files in `libs/` (they are not part of this repository):
 
 - `iris-neoforge-1.8.14-beta.1+mc1.21.1.jar`
+- `iris-fabric-1.11.3+mc26.1.2.jar`
 
 ```
 ./build.sh
 ```
 
-The jar is `versions/1.21.1/neoforge/build/libs/afaics-neoforge-<version>+mc1.21.1.jar`.
+The jars are `versions/1.21.1/neoforge/build/libs/afaics-neoforge-<version>+mc1.21.1.jar` and `versions/26.1.2/fabric/build/libs/afaics-fabric-<version>+mc26.1.2.jar`. `./build.sh -Pmc=26.1.2` builds one version only.
+
+Code for both versions is in `common` and `fabric`; what a version does differently is in `versions/<version>/common`, mostly in the class `platform/Mc`.
 
 ## Checking shader packs
 
@@ -35,6 +38,8 @@ Put Iris and Sodium in `versions/1.21.1/neoforge/run/mods`, the packs in `versio
 ```
 ./run-test.sh "none;SomePack.zip"
 ```
+
+`MC=26.1.2` before the command runs the Fabric game instead (folder `versions/26.1.2/fabric/run`); `RUN=<folder>` uses another game folder beside `run`.
 
 This opens a flat world in a hidden window, takes six pictures with each pack (`none`: no pack) in `run/afaics-test`, and closes. `SomePack.zip@5` uses the game's day 5; `OFF=1` before the command leaves our land out, `FPS=260` lifts the 60 fps limit. The test land meets the game's own ground only in a superflat world whose top is at height 64.
 
@@ -46,11 +51,11 @@ Also put FreeTerraForged and Worldgen Accelerator in `run/mods`, and a FreeTerra
 WORLD=ftf FPS=260 ./run-test.sh "none"
 ```
 
-It waits for the land, takes nine pictures in `run/afaics-test/land`, then measures how much far land changes from frame to frame and what a frame costs. Without a pack it also changes a block, teleports away and back, reloads the textures and rejoins the world, and says how long each takes to be complete. `NEAR=false` leaves the blocks out. `run-voxy.sh` does the same with Neo-Voxy instead, in a world named `afaics-ftf-voxy`.
+It waits for the land, takes nine pictures in `run/afaics-test/land`, then measures how much far land changes from frame to frame and what a frame costs. Without a pack it also changes a block, teleports away and back, reloads the textures and rejoins the world, and says how long each takes to be complete. `NEAR=false` leaves the blocks out, `HALVES=false` the large ones; `ZOOM=1` only takes pictures as through a spyglass. `run-voxy.sh` does the same with Neo-Voxy instead, in a world named `afaics-ftf-voxy`.
 
 ## Making land for it
 
-A mod can make far land for its worlds: register a `FarLands.Source` (package `com.afaics.api`). It fills tiles with heights, water and kinds of ground. For the blocks near by, `FarLand.blocks()` returns a `BlockLand`, which fills groups of 8 × 8 chunks.
+A mod can make far land for its worlds: register a `FarLands.Source` (package `com.afaics.api`). It fills tiles with heights, water and kinds of ground. For the blocks near by, `FarLand.blocks()` returns a `BlockLand`, which fills groups of 8 × 8 chunks. The large blocks come from `FarLand.exact(tile, blocks)`, which gives the exact surface and all blocks of the same place in one go. If your land works out large pieces of country at once and keeps only a few, return true from `FarLand.sweep()`: far tiles are then asked one direction after the other.
 
 ## Licence
 

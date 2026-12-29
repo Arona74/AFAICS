@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "afaics",
+  "version": "${version}",
+  "name": "AFAICS",
+  "description": "As Far As I Can See: distant land, with or without a shader pack.",
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.afaics.fabric.AfaicsFabric"
+    ]
+  },
+  "mixins": [
+    "afaics.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "fabric-api": "*",
+    "minecraft": "${minecraft_version}",
+    "java": ">=${java_version}"
+  }
+}

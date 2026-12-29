@@ -2,6 +2,7 @@
 plugins {
     id 'architectury-plugin' version '3.5.170' apply false
     id 'dev.architectury.loom' version '1.17.493' apply false
+    id 'dev.architectury.loom-no-remap' version '1.17.493' apply false
     id 'com.gradleup.shadow' version '9.2.2' apply false
 }
 
@@ -13,7 +14,9 @@ subprojects {
 
     apply plugin: 'java'
     apply plugin: 'architectury-plugin'
-    apply plugin: 'dev.architectury.loom'
+    // 26.1.2 is not obfuscated: nothing to remap.
+    ext.loomRemap = loom_remap.toBoolean()
+    apply plugin: loomRemap ? 'dev.architectury.loom' : 'dev.architectury.loom-no-remap'
     ext.sibling = { String part -> "${parent.path}:${part}" }
 
     architectury {
@@ -26,17 +29,21 @@ subprojects {
         archivesName = project.name == 'common' ? mod_id : "${mod_id}-${project.name}"
     }
 
-    loom {
-        silentMojangMappingsLicense()
-        mixin {
-            useLegacyMixinAp = true
-            defaultRefmapName = "${base.archivesName.get()}-${project.name}-refmap.json"
+    if (loomRemap) {
+        loom {
+            silentMojangMappingsLicense()
+            mixin {
+                useLegacyMixinAp = true
+                defaultRefmapName = "${base.archivesName.get()}-${project.name}-refmap.json"
+            }
         }
     }
 
     dependencies {
         minecraft "com.mojang:minecraft:${minecraft_version}"
-        mappings loom.officialMojangMappings()
+        if (loomRemap) {
+            mappings loom.officialMojangMappings()
+        }
     }
 
     java.toolchain.languageVersion = JavaLanguageVersion.of(java_version as int)

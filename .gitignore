@@ -3,6 +3,7 @@ build/
 bin/
 libs/
 run/
+run-conquest/
 /.architectury-transformer
 .idea/
 *.iml

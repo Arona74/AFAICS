@@ -68,6 +68,7 @@ public final class Near {
    /** The surface's finest tiles (as large as ours) that lie on other heights or colours now. */
    private final Set<Long> touched = ConcurrentHashMap.newKeySet();
    private volatile BlockLand land;
+   private volatile Halves halves;
    private volatile int version;
    private volatile boolean opened;
    private volatile double cameraX;
@@ -108,6 +109,23 @@ public final class Near {
       this.land = land;
       this.version = land == null ? 0 : land.version().hashCode();
       this.opened = true;
+   }
+
+   void halves(Halves halves) {
+      this.halves = halves;
+   }
+
+   /** The 8 x 8 chunks (z * 8 + x) of tile (x, z), or null if any is not known. */
+   Chunk[] whole(int x, int z) {
+      Chunk[] all = new Chunk[SIZE * SIZE];
+      for (int c = 0; c < all.length; c++) {
+         all[c] = this.chunks.get(key(x * SIZE + c % SIZE, z * SIZE + c / SIZE));
+         if (all[c] == null) {
+            return null;
+         }
+      }
+
+      return all;
    }
 
    static long key(int x, int z) {
@@ -202,14 +220,15 @@ public final class Near {
       long start = System.nanoTime();
       this.dirty.remove(key);
       try {
-         Chunk[] around = new Chunk[16];
+         byte[][] around = new byte[16][];
          int cx = x(key) * 2 - 1;
          int cz = z(key) * 2 - 1;
          for (int c = 0; c < 16; c++) {
-            around[c] = this.chunks.get(key(cx + (c & 3), cz + (c >> 2)));
+            Chunk chunk = this.chunks.get(key(cx + (c & 3), cz + (c >> 2)));
+            around[c] = chunk == null ? null : chunk.packed;
          }
 
-         this.made.add(this.meshers.get().mesh(x(key), z(key), around, this.looks));
+         this.made.add(this.meshers.get().mesh(x(key), z(key), around, this.looks, false));
          this.meshes.increment();
          this.meshNanos.add(System.nanoTime() - start);
       } finally {
@@ -269,6 +288,11 @@ public final class Near {
          int x = chunk.x + (d == 1 ? 1 : d == 2 ? -1 : 0);
          int z = chunk.z + (d == 3 ? 1 : d == 4 ? -1 : 0);
          this.dirty.add(key(x >> 1, z >> 1));
+      }
+
+      Halves halves = this.halves;
+      if (halves != null && (before[0] == null || !java.util.Arrays.equals(before[0].packed, chunk.packed))) {
+         halves.changed(chunk.x, chunk.z);
       }
 
       if (before[0] == null || !before[0].same(chunk)) {

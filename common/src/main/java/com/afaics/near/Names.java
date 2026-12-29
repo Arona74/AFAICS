@@ -1,6 +1,7 @@
 package com.afaics.near;
 
 import com.afaics.Afaics;
+import com.afaics.platform.Mc;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -16,8 +17,6 @@ import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -68,7 +67,7 @@ public final class Names {
             this.states[this.count] = state;
             this.numbers.putIfAbsent(state, this.count++);
          } else {
-            Holder<Biome> biome = known.get(ResourceKey.create(Registries.BIOME, ResourceLocation.parse(name))).<Holder<Biome>>map(b -> b).orElse(null);
+            Holder<Biome> biome = known.get(Mc.biome(name)).<Holder<Biome>>map(b -> b).orElse(null);
             lost += biome == null ? 1 : 0;
             this.biomeNames.put(name, biomes.size());
             biomes.add(biome != null ? biome : known.listElements().findFirst().orElseThrow());
@@ -115,7 +114,7 @@ public final class Names {
       }
 
       synchronized (this) {
-         String name = biome.unwrapKey().map(key -> key.location().toString()).orElse("minecraft:plains");
+         String name = biome.unwrapKey().map(Mc::name).orElse("minecraft:plains");
          int number = this.biomeNames.computeIfAbsent(name, key -> {
             List<Holder<Biome>> more = new ArrayList<>(this.biomes);
             more.add(biome);

@@ -3,18 +3,25 @@
 # versions/1.21.1/neoforge/run/afaics-test. OFF=1 before it: without our land; FPS=260: no limit;
 # SOFT=false: blocks keep their look at any distance; SCENES=78: only these scenes.
 # COMPARE=kinds (as first made) or exact: only maps and numbers of the surface against the real blocks, in afaics-test/compare.
+# HALVES=false: no large blocks between them and the surface; ZOOM=1: only the zoomed pictures, then the end.
 # NEAR=false: the surface without the blocks near by.
 # WORLD=ftf: real land in a FreeTerraForged world at 1440p, with numbers (LandTest; WAIT, LABEL: for another mod's land).
+# MC=26.1.2: that version's game (Fabric; run folder versions/26.1.2/fabric/run) instead of 1.21.1's (NeoForge).
+# RUN=run-conquest: another game folder beside run/, with other mods.
+# DISTANCE=24: the game's own render distance (12).
+# LIMIT=60: the pictures after that many seconds however much land is missing.
 # Refuses to run beside another game. Stops at the first crash. Only ever stops the game it started itself.
 export JAVA_HOME="${JAVA_HOME_21:-/c/Program Files/Eclipse Adoptium/jdk-21.0.13.9-hotspot}"
 cd "$(dirname "$0")" || exit 1
-L=versions/1.21.1/neoforge/run/logs/latest.log
+MC=${MC:-1.21.1}
+PART=neoforge; [ "$MC" = 26.1.2 ] && PART=fabric
+L=versions/$MC/$PART/${RUN:-run}/logs/latest.log
 if powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='javaw.exe' or Name='java.exe'\" | Where-Object { \$_.CommandLine -like '*net.minecraft.client.main.Main*' -or \$_.CommandLine -like '*PrismLauncher*' -or \$_.CommandLine -like '*dli.config*' } | ForEach-Object { 'open' }" | grep -q open; then
   echo "another game is open: not started"; exit 1
 fi
 rm -f "$L" run-test.log
-./gradlew :1.21.1:neoforge:runClient "-Ptest=$1" ${OFF:+-Poff} ${FPS:+-Pfps=$FPS} ${SOFT:+-Psoft=$SOFT} ${SCENES:+-Pscenes=$SCENES} ${WORLD:+-Pworld=$WORLD -Pwidth=2560 -Pheight=1440} ${LABEL:+-Plabel=$LABEL} ${WAIT:+-Pwait=$WAIT} ${THREADS:+-Pthreads=$THREADS} ${NEAR:+-Pnear=$NEAR} ${COMPARE:+-Pcompare=$COMPARE} "-Porg.gradle.java.installations.auto-detect=false" \
-  "-Porg.gradle.java.installations.paths=C:\\Program Files\\Eclipse Adoptium\\jdk-21.0.13.9-hotspot" > run-test.log 2>&1 &
+./gradlew -Pmc=$MC ${RUN:+-Prun=$RUN} :$MC:$PART:runClient "-Ptest=$1" ${OFF:+-Poff} ${FPS:+-Pfps=$FPS} ${SOFT:+-Psoft=$SOFT} ${SCENES:+-Pscenes=$SCENES} ${WORLD:+-Pworld=$WORLD -Pwidth=2560 -Pheight=1440} ${LABEL:+-Plabel=$LABEL} ${WAIT:+-Pwait=$WAIT} ${LIMIT:+-Plimit=$LIMIT} ${DISTANCE:+-Pdistance=$DISTANCE} ${THREADS:+-Pthreads=$THREADS} ${NEAR:+-Pnear=$NEAR} ${HALVES:+-Phalves=$HALVES} ${ZOOM:+-Pzoom=$ZOOM} ${COMPARE:+-Pcompare=$COMPARE} "-Porg.gradle.java.installations.auto-detect=false" \
+  "-Porg.gradle.java.installations.paths=C:\\Program Files\\Eclipse Adoptium\\jdk-21.0.13.9-hotspot,C:\\Program Files\\Eclipse Adoptium\\jdk-25.0.5.8-hotspot" > run-test.log 2>&1 &
 G=$!
 END=$(( $(date +%s) + ${2:-110} ))
 while kill -0 $G 2>/dev/null; do
@@ -26,5 +33,5 @@ while kill -0 $G 2>/dev/null; do
   fi
 done
 wait $G; echo "exit $?"
-grep -hE 'AFAICS|TEST|WGA makes' "$L" 2>/dev/null | grep -E 'AFAICS/\]|WGA makes' | cut -c1-600 | head -80
+grep -hE 'AFAICS|TEST|WGA makes' "$L" 2>/dev/null | grep -E 'AFAICS/?[])]|WGA makes' | cut -c1-600 | head -80
 grep -hnE 'ERROR|FATAL|InjectionError|Exception|error:|FAILED|went wrong|could not be' "$L" run-test.log 2>/dev/null | grep -viE 'realms|yggdrasil|authlib|Error loading class|refmap|REFMAP' | cut -c1-300 | sort -u | head -25

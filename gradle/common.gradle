@@ -1,6 +1,6 @@
 // The mod itself, for one Minecraft version: the shared code (common/src) and the version's own (versions/<mc>/common/src).
 architectury {
-    common('neoforge')
+    common(minecraft_version == '1.21.1' ? ['neoforge'] : ['fabric'])
     injectInjectables = false
 }
 
@@ -24,7 +24,11 @@ configurations.matching { it.name == 'compileClasspath' }.configureEach {
 
 dependencies {
     // Mixin and MixinExtras at compile time (the loaders bring their own in the game).
-    modImplementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
+    if (loomRemap) {
+        modImplementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
+    } else {
+        implementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
+    }
     // Optional at run time, never copied into the jar: Iris (copy its jar into libs/ to build).
-    compileOnly rootProject.files('libs/iris-neoforge-1.8.14-beta.1+mc1.21.1.jar')
+    compileOnly rootProject.files("libs/${iris_jar}")
 }

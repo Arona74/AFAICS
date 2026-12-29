@@ -1,0 +1,20 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.afaics.mixin",
+  "compatibilityLevel": "${mixin_java}",
+  "client": [
+    "ClientChunkCacheMixin",
+    "ClientLevelMixin",
+    "FogRendererMixin",
+    "GameRendererMixin",
+    "LevelRendererMixin",
+    "MinecraftMixin",
+    "SpriteContentsAccessor",
+    "iris.DHCompatMixin",
+    "iris.StandardMacrosMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

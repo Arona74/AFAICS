@@ -4,7 +4,7 @@ AFAICS ("as far as I can see") is a separate mod that replaces Voxy: distant ter
 
 **Decided (29 December 2026):** its own mod in its own repository, and a full replacement for Voxy, not a companion.
 
-Steps 1 to 3 have passed, in measurements and in game. Step 4 is built and measured in FreeTerraForged; the user has not looked at it in game yet, and Conquest is not tried. The rest is not built. **(read)** means found in the code but not run; **(to prove)** marks what the design stands or falls on.
+Steps 1 to 3 have passed, in measurements and in game. Step 4 is built and measured in FreeTerraForged; in game the user finds the results very nice; Conquest is not tried. The rest is not built. **(read)** means found in the code but not run; **(to prove)** marks what the design stands or falls on.
 
 ## The short version
 
@@ -286,15 +286,56 @@ More flicker than in step 3: trees and rock now show on the surface. (The packs 
 - Quick tiles: biomes and tree cover match in the commonest biomes; snowy peaks are about 20 of 255 too dark, because snow and rock are mixed to grey.
 - The same view drawn as blocks and as surface: meadow, rock and snow within 1 to 4 %; dark woods up to 16 % too light in blue; cherry woods were 9 to 15 % too dark, and slightly less since.
 
-**Still open:** the user's look in game; Conquest (the user's Conquest instances are Fabric 26.1.2, AFAICS so far NeoForge 1.21.1); coasts were not worked on; past about 1,800 blocks rock and snow are still the quick guess.
+**In game (29 December 2026):** the user looked at it with Helian: "very nice results". Their pictures without zoom show no line at the change-over. Zoomed in they do: trees become pointed green tents, their flat triangles show, and rock on cliffs is smeared from top to bottom.
+
+**A third kind of land since (29 December 2026): blocks twice as large**, from 800 to at most 1,660 blocks (`Halves`, `Halver`). Crowns, trunks, rock layers and buildings keep their shape there.
+
+- They come from the run that makes the exact surface: all its columns are kept now, not one in 16. A tile takes about 790 ms of thread time (695 before).
+- They turn into the surface where one is between 2.5 and 1.7 pixels wide, so without zoom at about 820 to 1,230 blocks (1440p, 70°), and further out the more the player zooms in. Staying on screen longer (2 to 1.3 pixels) made twice the flicker of step 4's first version.
+- They have no water: the surface has it at its true height. Thin snow lies on the large block under it, and a trunk one block wide stays one block wide.
+- Small and large blocks change over by squares of 32 blocks. A large block is never lower than the small ones it stands for, and has sides at the squares' edges, so there are no gaps.
+- Helian works out slopes from the triangles on the screen and ignores the smooth ones we send. On blocks that is right; on the surface beyond them flat triangles stay.
+
+| No pack, 1440p | With large blocks | Without |
+|---|---|---|
+| Past 1,000 blocks: change from frame to frame / flicker / pixels flashing | 1.01 / 1.38 / 1.12 % | 0.76 / 0.92 / 0.62 % |
+| Whole frame on the graphics card | 1.02 ms | 1.06 ms |
+| First visit: all land exact | about 190 s | about 160 s (estimate) |
+| Memory for the blocks: graphics card / computer | 130 MB / 48 MB | 66 MB / 32 MB |
+
+**In game (29 December 2026):** the large blocks look right to the user. Step 4 passed.
+
+**Still open:** coasts were not worked on; past about 1,800 blocks rock and snow are still the quick guess.
 
 ### Step 5: first release
 
-- 26.1.2 Fabric. Nether and End, resizing, changing dimension, reloading packs.
+- 26.1.2 Fabric: built 29 December 2026, see below; not seen in game by the user yet.
+- Nether and End, resizing, changing dimension, reloading packs.
 - Settings page, progress display, clear messages when Voxy or DH is installed.
 - Worlds explored before the mod was installed: their saved chunks read in.
 - Checks without wgaccel, without FreeTerraForged and without Iris, so that no missing mod crashes the game.
 - Singleplayer; on servers, only what the player has seen.
+
+**Fabric 26.1.2 (29 December 2026).** Almost all code is shared (`common/src`); what the versions do differently is in one class for each (`platform/Mc`, `McIris`) and a few mixins. What was new on 26.1.2:
+
+- The game remembers the program and state of its last draw and does not set them again, so everything we change is put back after our pass.
+- Terrain is drawn from another place, and the projection with the walking sway has to be taken where the game sends it to the graphics card.
+
+**Conquest ReTerraForged** (seed 0, the EA-5 pack's mods and 64x textures without Voxy, 1440p, 8 threads):
+
+| | Time after joining |
+|---|---|
+| All blocks near by (13,312 chunks) | about 90 s |
+| Surface out to about 20,000 blocks | about 80 s |
+| Surface out to 57,344 blocks | over 180 s, not yet timed to the end |
+| A changed block shows | 0.4 to 0.5 s |
+| Whole frame without a pack / with Helian | 1.4 ms / 8.7 ms |
+
+- The first point on each of Conquest's continents (some 11,000 blocks wide) takes 1 to 4 s, and the mod keeps only a few continents. Roughest first everywhere made it work 68 continents out 393 times. Such a land now says so (`FarLand.sweep`): the country near by comes first, then rings 16,384 blocks wide, one direction after the other, and one thread asks a little ahead.
+- One thread stays out of the far country there, so that changed blocks do not wait, and some make the near land exact meanwhile.
+- Water takes its colour from the game's own water model: Conquest's textures give it another one than the biome's.
+- Grass standing on Conquest's layers hides the sides of the steps: such sides take most of the top's colour.
+- Small plants (heather, shrubs, tall grass) are not drawn, so hills are a cleaner green than the game's own chunks.
 
 ### Step 6: servers
 

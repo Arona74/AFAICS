@@ -104,7 +104,8 @@ final class Chunk {
                crowns += leaves - height;
                // (From afar as much of their sides is seen as of their tops.)
                Light.add(sums, 9, looks.top(shown), 0.5F);
-               Light.add(sums, 9, looks.side(crown), 0.5F);
+               // (Snow over a tree block that counts as water: no crown of its own.)
+               Light.add(sums, 9, looks.side(crown < 0 ? shown : crown), 0.5F);
             }
          }
 

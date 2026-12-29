@@ -15,6 +15,8 @@ public final class CellMesh {
    public record Section(int y, long[] faces, int[] from, long[] water) {
    }
 
+   /** Its blocks, and it, are twice as large ({@link Halves}). */
+   public final boolean half;
    public final int x;
    public final int z;
    public final List<Section> sections;
@@ -24,7 +26,8 @@ public final class CellMesh {
    public final int[] low;
    public final int[] high;
 
-   CellMesh(int x, int z, List<Section> sections, boolean[] chunks, int[] low, int[] high) {
+   CellMesh(boolean half, int x, int z, List<Section> sections, boolean[] chunks, int[] low, int[] high) {
+      this.half = half;
       this.x = x;
       this.z = z;
       this.sections = sections;

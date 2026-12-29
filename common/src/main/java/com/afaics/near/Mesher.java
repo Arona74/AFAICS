@@ -23,9 +23,14 @@ final class Mesher {
    private long[] faces = new long[1 << 14];
    private int count;
    private int bottom;
+   private boolean half;
 
-   /** around: the 4 x 4 chunks around cell (x, z)'s own 2 x 2, z * 4 + x; null: not known, taken as solid. */
-   CellMesh mesh(int x, int z, Chunk[] around, Looks looks) {
+   /**
+    * around: the 4 x 4 chunks around cell (x, z)'s own 2 x 2, z * 4 + x, packed; null: not known, taken as solid. half: of
+    * large blocks, whose land may end beside that of small ones, a little lower: the edge gets sides there.
+    */
+   CellMesh mesh(int x, int z, byte[][] around, Looks looks, boolean half) {
+      this.half = half;
       int low = Integer.MAX_VALUE;
       int high = Integer.MIN_VALUE;
       Packed.View[] views = new Packed.View[16];
@@ -38,7 +43,7 @@ final class Mesher {
             continue;
          }
 
-         views[c] = new Packed.View(around[c].packed);
+         views[c] = new Packed.View(around[c]);
          if (inside) {
             there[(cz - 1) * 2 + cx - 1] = true;
             low = Math.min(low, views[c].bottom);
@@ -60,7 +65,7 @@ final class Mesher {
          }
       }
 
-      return new CellMesh(x, z, sections, there, lows, highs);
+      return new CellMesh(half, x, z, sections, there, lows, highs);
    }
 
    private void read(Packed.View[] views, int from, int to, Looks looks) {
@@ -112,12 +117,20 @@ final class Mesher {
                for (int d = 0; d < CellMesh.SIDES; d++) {
                   int n = i + STEP[d];
                   byte next = this.kinds[n];
+                  boolean edge = false;
                   if (next == Looks.FULL) {
-                     continue;
+                     // (Small and large blocks change over between chunks.)
+                     edge = this.half && d != 2 && d != 3 && kind == Looks.FULL && this.kinds[i + LAYER] != Looks.FULL
+                        && (d == 0 ? (lx & 15) == 0 : d == 1 ? (lx & 15) == 15 : d == 4 ? (lz & 15) == 0 : (lz & 15) == 15);
+                     if (!edge) {
+                        continue;
+                     }
                   }
 
                   int light;
-                  if (kind == Looks.WATER) {
+                  if (edge) {
+                     light = Math.max(this.light[i + LAYER], 1);
+                  } else if (kind == Looks.WATER) {
                      // Its surface, and its sides over lower land; what stands in it hides nothing.
                      if (next != Looks.NOTHING || d == 2) {
                         continue;

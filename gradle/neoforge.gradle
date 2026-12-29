@@ -29,41 +29,7 @@ dependencies {
     shadowCommon(project(path: sibling('common'), configuration: 'transformProductionNeoForge')) { transitive = false }
 }
 
-loom {
-    runs {
-        client {
-            // -Ptest="none;Pack.zip": ShaderTest opens a flat world, takes screenshots with each pack and closes the game.
-            if (project.hasProperty('test')) {
-                property 'afaics.test', project.property('test').toString()
-            }
-            // -Pworld=ftf: LandTest instead, in a FreeTerraForged world (that mod and wgaccel in run/mods).
-            property 'afaics.world', (project.findProperty('world') ?: 'land').toString()
-            ['wait', 'label', 'threads', 'near', 'compare'].each { name ->
-                if (project.hasProperty(name)) {
-                    property "afaics.${name}", project.property(name).toString()
-                }
-            }
-            // -Poff: the same without our land, to compare.
-            if (project.hasProperty('off')) {
-                property 'afaics.off', 'true'
-            }
-            // -Pscenes=78: only these scenes.
-            if (project.hasProperty('scenes')) {
-                property 'afaics.scenes', project.property('scenes').toString()
-            }
-            // -Psoft=false: single blocks keep their look at any distance.
-            if (project.hasProperty('soft')) {
-                property 'afaics.soft', project.property('soft').toString()
-            }
-            // -Pfps=260: no limit, to compare the cost.
-            if (project.hasProperty('fps')) {
-                property 'afaics.fps', project.property('fps').toString()
-            }
-            programArgs '--width', (project.findProperty('width') ?: '1920').toString(), '--height', (project.findProperty('height') ?: '1080').toString()
-            vmArg '-Xmx4G'
-        }
-    }
-}
+apply from: rootProject.file('gradle/run.gradle')
 
 processResources {
     def properties = [mod_version: version, minecraft_version: minecraft_version, neo_range: neo_range]

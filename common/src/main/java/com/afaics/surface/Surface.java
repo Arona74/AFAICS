@@ -4,6 +4,7 @@ import com.afaics.Afaics;
 import com.afaics.api.FarLand;
 import com.afaics.api.SurfaceTile;
 import com.afaics.near.FineTiles;
+import com.afaics.near.Halves;
 import com.afaics.near.Near;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -45,8 +46,14 @@ public final class Surface {
    private final Near near;
    /** The exact tiles kept, or null. */
    private final FineTiles kept;
+   /** The larger blocks around those, which come with the exact tiles; or null. */
+   private final Halves halves;
    /** Nearer than this the exact tiles are not asked for: the blocks say more. */
    private static final double COVERED = 760;
+   /** With {@link FarLand#sweep}: from here on tiles come in rings this wide, one direction after the other. */
+   private static final double SWEPT = 8000;
+   private static final double RING = 16384;
+   private static final double SWEEP_ORDER = 1.0e6;
    private volatile List<Wanted> finer = List.of();
    private volatile AtomicInteger nextFiner = new AtomicInteger();
    private volatile boolean noFiner;
@@ -63,8 +70,9 @@ public final class Surface {
    /** The most missing since all were there. */
    private int most;
 
-   public Surface(FarLand land, Near near, FineTiles kept, Tile.Painter painter) {
+   public Surface(FarLand land, Near near, Halves halves, FineTiles kept, Tile.Painter painter) {
       this.kept = kept;
+      this.halves = halves;
       this.land = land;
       this.near = near;
       this.painter = painter;
@@ -99,19 +107,44 @@ public final class Surface {
       return true;
    }
 
-   /** Makes the next tile, if it is of this level or a rougher one. */
-   public boolean make(int finest) {
+   /** Makes the next tile, if it is of this level or a rougher one; swept: also those only asked for one direction after the other. */
+   public boolean make(int finest, boolean swept) {
       List<Wanted> list = this.wanted;
       AtomicInteger next = this.next;
-      for (int i; (i = next.get()) < list.size() && list.get(i).level >= finest;) {
+      for (int i; (i = next.get()) < list.size() && list.get(i).level >= finest && (swept || list.get(i).order < SWEEP_ORDER);) {
          Wanted tile = list.get(i);
          if (next.compareAndSet(i, i + 1) && this.busy.add(key(tile.level, tile.x, tile.z))) {
+            if (tile.order >= SWEEP_ORDER) {
+               this.ahead(list, i);
+            }
+
             this.make(tile);
             return true;
          }
       }
 
       return false;
+   }
+
+   /** Tells the land of the next tile that may lie in another piece of country. */
+   private void ahead(List<Wanted> list, int from) {
+      Wanted here = list.get(from);
+      double x = (here.x + 0.5) * Levels.size(here.level);
+      double z = (here.z + 0.5) * Levels.size(here.level);
+      for (int i = from + 1; i < list.size(); i++) {
+         Wanted next = list.get(i);
+         double nextX = (next.x + 0.5) * Levels.size(next.level);
+         double nextZ = (next.z + 0.5) * Levels.size(next.level);
+         if (Math.hypot(nextX - x, nextZ - z) > SWEPT) {
+            try {
+               this.land.ahead((int)nextX, (int)nextZ);
+            } catch (java.util.concurrent.CancellationException closing) {
+               // The tile itself says so.
+            }
+
+            return;
+         }
+      }
    }
 
    private void make(Wanted at) {
@@ -153,7 +186,7 @@ public final class Surface {
                if (at.level == 0) {
                   int size = Levels.size(0);
                   tile = new SurfaceTile(Levels.spacing(0), at.x * size, at.z * size);
-                  if (!this.land.exact(tile)) {
+                  if (!this.exact(at, tile)) {
                      this.noFiner = true;
                      this.busy.remove(key);
                      return false;
@@ -185,6 +218,20 @@ public final class Surface {
       }
 
       return false;
+   }
+
+   private boolean exact(Wanted at, SurfaceTile tile) {
+      if (this.halves != null && !this.halves.isOff()) {
+         Halves.Taking blocks = this.halves.taking(at.x, at.z);
+         if (this.land.exact(tile, blocks)) {
+            blocks.keep();
+            return true;
+         }
+
+         this.halves.off();
+      }
+
+      return this.land.exact(tile);
    }
 
    // ---- the render thread ----
@@ -225,6 +272,7 @@ public final class Surface {
    private void look(double cameraX, double cameraZ, double lookX, double lookZ, long now) {
       List<Wanted> list = new ArrayList<>();
       int missing = 0;
+      boolean sweep = this.land.sweep();
       for (int level = Levels.COUNT - 1; level >= 0; level--) {
          int size = Levels.size(level);
          int here = 0;
@@ -248,7 +296,12 @@ public final class Surface {
                double distance = Math.sqrt(offX * offX + offZ * offZ) / size;
                // Rough land everywhere first, then the nearest and what is looked at.
                boolean seen = distance < 3 || offX * lookX + offZ * lookZ > 0.5 * distance * size;
-               list.add(new Wanted(level, x, z, (Levels.COUNT - level) * 1000 + (seen ? distance : distance * 3)));
+               double order = (Levels.COUNT - level) * 1000 + (seen ? distance : distance * 3);
+               if (sweep && level > 2 && distance * size > SWEPT) {
+                  order = SWEEP_ORDER + Math.floor((distance * size - SWEPT) / RING) * 10 + Math.atan2(offZ, offX);
+               }
+
+               list.add(new Wanted(level, x, z, order));
             }
          }
 
@@ -291,7 +344,7 @@ public final class Surface {
                int x = this.firstX[level] + dx;
                int z = this.firstZ[level] + dz;
                Tile tile = this.shown(level, x, z);
-               if (tile == null || tile.made.exact) {
+               if (tile == null || tile.made.exact && (level > 0 || this.halves == null || !this.halves.lacks(x, z))) {
                   continue;
                }
 

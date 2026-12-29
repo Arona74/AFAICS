@@ -1,0 +1,232 @@
+package com.afaics.render;
+
+import com.afaics.Afaics;
+import com.afaics.api.FarLand;
+import com.afaics.api.FarLands;
+import com.afaics.near.FineTiles;
+import com.afaics.near.Halves;
+import com.afaics.near.Names;
+import com.afaics.near.Near;
+import com.afaics.platform.Mc;
+import com.afaics.surface.Crew;
+import com.afaics.surface.Surface;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.server.IntegratedServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.storage.LevelResource;
+
+/** The far land of the world the player is in: the blocks, the surface, and the threads that make them. */
+public final class FarWorld {
+   /** -Dafaics.near=false: the surface alone. */
+   private static final boolean BLOCKS = !"false".equals(System.getProperty("afaics.near"));
+   /** -Dafaics.halves=false: no larger blocks beyond the near ones. */
+   private static final boolean HALVES = !"false".equals(System.getProperty("afaics.halves"));
+   private static final Colours COLOURS = new Colours();
+   private static ClientLevel level;
+   private static FarWorld current;
+
+   final Near near;
+   final BlockLooks looks;
+   /** The render thread's; made there with the first picture. */
+   NearGpu nearGpu;
+   private final Taking taking;
+   private final Crew crew;
+   private volatile Surface surface;
+   private volatile FarLand land;
+   private final Path folder;
+   private final Names names;
+   private FineTiles fine;
+   /** The larger blocks around the near ones, or null. */
+   volatile Halves halves;
+   private volatile boolean opened;
+   private volatile boolean closed;
+
+   private FarWorld(ClientLevel level, ServerLevel own, Path folder) throws IOException {
+      Files.createDirectories(folder);
+      Names names = new Names(folder.resolve("names.txt"), own.registryAccess());
+      this.folder = folder;
+      this.names = names;
+      this.looks = new BlockLooks(names, COLOURS);
+      this.near = new Near(folder, names, this.looks);
+      this.taking = new Taking(level, this.near);
+      int threads = Integer.getInteger("afaics.threads", Math.clamp(Runtime.getRuntime().availableProcessors() / 2, 1, 8));
+      this.crew = new Crew(threads, thread -> this.work(own, thread), this::end);
+   }
+
+   /** One piece of work for one of the threads. */
+   private boolean work(ServerLevel own, int thread) {
+      if (!this.opened) {
+         if (thread != 0) {
+            return false;
+         }
+
+         FarLand land = FarLands.open(own);
+         this.land = land;
+         if (land == null) {
+            Afaics.LOG.info("Nothing makes far land for this world: only chunks seen before are shown");
+         } else {
+            try {
+               this.fine = land.blocks() == null ? null : new FineTiles(this.folder.resolve("surface"), this.names, land.blocks().version());
+            } catch (IOException failure) {
+               Afaics.LOG.error("The far surface cannot be kept on disk", failure);
+            }
+
+            try {
+               this.halves = land.blocks() == null || !BLOCKS || !HALVES ? null : new Halves(this.folder.resolve("half"), this.near, this.names, this.looks, land.blocks().version());
+            } catch (IOException failure) {
+               Afaics.LOG.error("The larger blocks cannot be kept on disk: there are none", failure);
+            }
+
+            this.surface = new Surface(land, this.near, this.halves, this.fine, COLOURS);
+         }
+
+         this.near.open(land == null || !BLOCKS ? null : land.blocks());
+         this.opened = true;
+         return true;
+      }
+
+      Surface surface = this.surface;
+      boolean ready = this.land == null || this.land.ready();
+      boolean sweep = this.land != null && this.land.sweep() && this.crew.size() >= 4;
+      // Rough land everywhere, then the nearest blocks while others make the finer surface under and behind them.
+      if (surface != null && (surface.renew() || ready && surface.make(3, !sweep)) || this.near.quick()) {
+         return true;
+      }
+
+      Halves halves = this.halves;
+      if (sweep) {
+         // The far country takes minutes, a piece of it seconds: the first thread leaves it to the others, some make the near land exact meanwhile.
+         return (thread & 1) == 0 && this.near.tile(ready) || ready && surface.make(0, false) || this.near.tile(ready) || halves != null && halves.run()
+            || ready && (thread > 1 && (thread & 1) == 1 && surface.refine() || thread > 0 && surface.make(0, true) || thread > 1 && surface.refine());
+      }
+
+      return (thread & 1) == 0 && this.near.tile(ready) || surface != null && ready && surface.make(0, true) || this.near.tile(ready) || halves != null && halves.run()
+         // Slow pieces: two threads stay free for changed blocks.
+         || surface != null && ready && (thread > 1 || this.crew.size() < 4) && surface.refine();
+   }
+
+   /** The threads have stopped. */
+   private void end() {
+      if (this.land != null) {
+         this.land.close();
+      }
+
+      this.near.close();
+      if (this.halves != null) {
+         this.halves.close();
+      }
+
+      if (this.fine != null) {
+         this.fine.close();
+      }
+   }
+
+   FarLand land() {
+      return this.land;
+   }
+
+   Surface surface() {
+      return this.surface;
+   }
+
+   static Colours colours() {
+      return COLOURS;
+   }
+
+   /** Null: none (a server's world, for now). */
+   static FarWorld current() {
+      if (!Afaics.active() || FarRender.testing()) {
+         return null;
+      }
+
+      Minecraft game = Minecraft.getInstance();
+      if (game.level != level) {
+         leave();
+         level = game.level;
+         IntegratedServer server = game.getSingleplayerServer();
+         ServerLevel own = level == null || server == null || level.dimensionType().hasCeiling() ? null : server.getLevel(level.dimension());
+         if (own != null) {
+            String[] name = Mc.name(level.dimension()).split(":", 2);
+            try {
+               current = new FarWorld(level, own, server.getWorldPath(LevelResource.ROOT).resolve("afaics").resolve(name[0]).resolve(name[1]));
+            } catch (IOException failure) {
+               Afaics.LOG.error("The world's far land could not be opened: there will be none", failure);
+            }
+         }
+      }
+
+      return current;
+   }
+
+   /** Every client tick. */
+   public static void tick() {
+      FarWorld world = current();
+      if (world != null && BLOCKS) {
+         world.taking.tick();
+      }
+   }
+
+   public static void changed(ClientLevel in, int chunkX, int chunkZ) {
+      FarWorld world = Minecraft.getInstance().level == in ? current() : null;
+      if (world != null) {
+         world.taking.changed(chunkX, chunkZ);
+      }
+   }
+
+   public static void leaving(ClientLevel in, LevelChunk chunk) {
+      if (BLOCKS && current != null && level == in) {
+         current.taking.leaving(chunk);
+      }
+   }
+
+   /** Whether there is far land in this world: with chunks missing beyond the game's, the fog would hide nothing. */
+   public static boolean present() {
+      return FarRender.testing() || current != null && (current.surface != null || current.near.wide());
+   }
+
+   private static void leave() {
+      if (current != null) {
+         FarWorld old = current;
+         current = null;
+         old.closed = true;
+         if (old.surface != null) {
+            old.surface.close();
+         }
+
+         old.crew.close();
+         Mc.later(() -> {
+            if (old.nearGpu != null) {
+               old.nearGpu.free();
+               old.nearGpu = null;
+            }
+         });
+      }
+
+      level = null;
+   }
+
+   /** Resource packs were loaded: the textures' colours again. */
+   public static void repaint() {
+      COLOURS.forget();
+      if (current != null) {
+         current.looks.repaint();
+         current.near.repaint();
+         if (current.halves != null) {
+            current.halves.repaint();
+         }
+
+         if (current.nearGpu != null) {
+            current.nearGpu.repaint();
+         }
+
+         if (current.surface != null) {
+            current.surface.repaint();
+         }
+      }
+   }
+}

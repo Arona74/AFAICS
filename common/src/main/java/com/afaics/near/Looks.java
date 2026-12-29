@@ -17,6 +17,9 @@ public interface Looks {
    /** Part of a tree: not the ground. */
    boolean tree(int state);
 
+   /** Part of a trunk or a branch. */
+   boolean log(int state);
+
    /** The number of this block's colours in this biome; the same one for biomes that do not change it. */
    int look(int state, int biome);
 

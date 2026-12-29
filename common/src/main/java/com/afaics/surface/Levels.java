@@ -17,6 +17,8 @@ public final class Levels {
    public static final int REACH = (DRAWN / 2 - 1) * SurfaceTile.CELLS;
    /** Points from the camera to where it begins to. */
    public static final int BLEND = 288;
+   /** The same for the finest one: large blocks lie on it until about here ({@link com.afaics.near.Halves#END}). */
+   public static final int BLEND_FINEST = 404;
 
    private Levels() {
    }
