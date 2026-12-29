@@ -1,0 +1,50 @@
+// Built with Architectury's Gradle plugins (build time only: the jar does not need Architectury in the game).
+plugins {
+    id 'architectury-plugin' version '3.5.170' apply false
+    id 'dev.architectury.loom' version '1.17.493' apply false
+    id 'com.gradleup.shadow' version '9.2.2' apply false
+}
+
+subprojects {
+    // versions/<mc> itself only holds its version's properties.
+    if (parent == rootProject) {
+        return
+    }
+
+    apply plugin: 'java'
+    apply plugin: 'architectury-plugin'
+    apply plugin: 'dev.architectury.loom'
+    ext.sibling = { String part -> "${parent.path}:${part}" }
+
+    architectury {
+        minecraft = minecraft_version
+    }
+
+    version = "${mod_version}+mc${minecraft_version}"
+    group = mod_group_id
+    base {
+        archivesName = project.name == 'common' ? mod_id : "${mod_id}-${project.name}"
+    }
+
+    loom {
+        silentMojangMappingsLicense()
+        mixin {
+            useLegacyMixinAp = true
+            defaultRefmapName = "${base.archivesName.get()}-${project.name}-refmap.json"
+        }
+    }
+
+    dependencies {
+        minecraft "com.mojang:minecraft:${minecraft_version}"
+        mappings loom.officialMojangMappings()
+    }
+
+    java.toolchain.languageVersion = JavaLanguageVersion.of(java_version as int)
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+        options.release = java_version as int
+    }
+
+    apply from: rootProject.file("gradle/${project.name}.gradle")
+}

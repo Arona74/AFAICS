@@ -1,0 +1,329 @@
+# AFAICS: design and production plan
+
+AFAICS ("as far as I can see") is a separate mod that replaces Voxy: distant terrain that keeps shader packs, draws fast, looks close to the real chunks and behaves like real land far away. First written 29 December 2026 from what we learnt on Voxy, Neo-Voxy, Distant Horizons (DH), Farland and wgaccel's own generator, then checked against the source of Iris, DH and Voxy and against the shader packs on this computer.
+
+**Decided (29 December 2026):** its own mod in its own repository, and a full replacement for Voxy, not a companion.
+
+Steps 1 to 3 have passed, in measurements and in game. Step 4 is built and measured in FreeTerraForged; the user has not looked at it in game yet, and Conquest is not tried. The rest is not built. **(read)** means found in the code but not run; **(to prove)** marks what the design stands or falls on.
+
+## The short version
+
+1. **Two kinds of land.** Voxels from the game's own chunks to about 1,000 blocks, then a smooth surface with a forest layer. Past that distance a block is smaller than a pixel, so drawing blocks only gives moire.
+2. **DH's shader interface, for everything.** Every pack here that supports Voxy also supports DH, so one interface covers them all, and it lets far slopes be lit smoothly.
+3. **Store what the land is made of, not its colour.** A far cell keeps shares ("60% grass, 30% stone, 10% snow"). The player's own game turns them into colours.
+4. **One owner for each piece of land.** Every tile records where it came from, and a worse source never replaces a better one.
+5. **It works without wgaccel,** from the chunks the player has visited. wgaccel is a generator that fills in the rest through a small public interface.
+
+## What goes wrong today, and why
+
+| Seen in game | Cause | Answer |
+|---|---|---|
+| Moire, thin lines that shimmer | Regular 1-block steps smaller than a pixel | Averages and smooth ground far away |
+| Snow or thin plants gone far away | A coarse voxel keeps one block out of eight | Shares kept, not a winner |
+| Visible borders between rings | Neighbouring levels with different heights and colours | Heights blended between levels, coarse levels averaged from finer ones |
+| Sea higher or lower at a border | The water surface follows voxel size | Water is a separate layer with its true height |
+| 16-block horizon looks like big cubes | Voxels are the only shape available | The horizon is a surface |
+| Holes after teleport or rejoin | Land is taken in only when a chunk loads | A record of what is missing, asked for again; the surface lies under the voxels, so a gap shows land, not sky |
+
+**Where blocks become smaller than a pixel** depends on the screen, so the mod works out the change-over distance:
+
+| Screen height | 60° view | 70° | 90° |
+|---|---|---|---|
+| 1080 | 935 blocks | 771 | 540 |
+| 1440 | 1,247 | 1,028 | 720 |
+| 2160 | 1,871 | 1,542 | 1,080 |
+
+At 4,096 chunks and 1440 lines, a pixel covers about 64 blocks. No single block can be the right choice there; only an average can.
+
+## Shader packs
+
+**What packs support.** This computer's Prism instances hold 171 different pack files, but many are versions of the same pack (at least 22 are Solas). Grouped by hand into 35 packs, looking at the newest version of each:
+
+| Newest version supports | Packs |
+|---|---|
+| Both DH and Voxy | 14: BSL, Bliss, Bloop, Complementary Reimagined and Unbound, Eclipse, Helian, Mellow, Noble, Photon, Photon-GAMS, Revelation, Solas, Sundial Lite |
+| DH only | 13 |
+| Voxy only | 0 |
+| Neither | 8 |
+
+**Packs treat the two as alternatives.** With both announced, Bliss stops on purpose with an error and Photon switches its DH part off. So the mod announces DH only, and stays off with a clear message when Voxy, Neo-Voxy or DH itself is installed.
+
+**How to stand in for DH.** Iris asks one of its own classes, `DHCompat`, for everything DH-related: distance, matrices, depth textures. That class only answers when DH is installed. The rest is open to other mods: reading the pack's `dh_terrain` and `dh_water` programs, translating them and making their framebuffers are public methods **(read)**. So we answer in that class's place and announce `DISTANT_HORIZONS`. **(to prove: this is step 1)**
+
+- **Smooth slopes work.** The five packs checked (BSL, Complementary, Photon, Solas, Mellow) pass the slope smoothly from vertex to pixel. Iris itself only offers six directions here, so we replace the small function that fills it.
+- **Both kinds of land use the same programs:** voxels send one of six directions, the surface sends its real slope.
+- **Material numbers:** DH has 15 (leaves, grass, stone, snow, water, light sources...). Each block is mapped to one.
+- **Near land is plainer than Voxy's.** On 1.21.1, DH's interface carries one colour per face, not the block's texture. Iris for 26.1 adds textures, and some packs use them. Between 200 and 1,000 blocks a block is about 1 to 5 pixels wide at 1440p, so this may hardly show. **(to prove: judged in step 1)**
+- **Depth must run forwards** (1.0 = sky) on 1.21.1 and 26.1: packs test for exactly that. It is precise enough if the near limit is far out:
+
+| Near limit | Error at 16,000 blocks | At 65,536 blocks |
+|---|---|---|
+| 16 blocks | 1 block | 16 blocks |
+| 100 | 0.15 | 2.6 |
+| 1,000 | 0.02 | 0.25 |
+
+- **One adapter for each Iris generation.** `DHCompat` is identical on Iris's 1.21.1 and 26.1 branches. On the 26.3 branch this part is rewritten: Iris plugs into DH as its renderer, depth is reversed and Vulkan is possible.
+
+**Without a shader pack** we use our own shader: block colours, the game's light, haze that fades into the sky.
+
+**If the near land looks too plain on 1.21.1,** the fallback is to implement the interface packs offer for Voxy ourselves (they receive a texture colour per pixel). It would only serve the 14 packs above, and only six directions of light.
+
+## How the land is stored
+
+### Near: voxels
+
+- Sections of 32 × 32 × 32 with a palette, at 1 block per voxel, then 2.
+- Only what can be seen from outside is meshed. Closed caves are kept out of the mesh.
+- Taken from chunks as they load, save or change, and from a generator.
+- Partial blocks and snow layers keep their height, so Conquest's ground does not turn into full blocks.
+
+### Far: surface tiles
+
+A tile is a grid of cells. Each cell holds, in about 24 bytes:
+
+- ground height: average, lowest and highest;
+- up to three kinds of ground with their shares. A kind is a block and a biome, listed once per tile;
+- forest: share, canopy height, kind of leaves;
+- share of snow;
+- water: height, depth class, ice or not;
+- light given off at night.
+
+**Why kinds and not colours:** a server has no textures, so it cannot know colours; a resource pack or season mod then changes the look without redoing any land; and packs ask for a material number, which a colour cannot give.
+
+The player's game turns kinds into a colour for the tops and one for the sides. Colours are averaged as light, not as stored numbers, or mixed areas come out too dark.
+
+**Levels.** Each level is 1,024 × 1,024 cells around the player (25 MB) and covers twice the distance of the one before. From 1,000 to 65,536 blocks takes six levels of 4 to 128 blocks per cell: 150 MB on the graphics card. A cell is about 4 pixels wide where its level begins and 2 where it ends.
+
+**Tall builds, arches and floating islands** do not fit a heightfield. They are missing past the change-over at first; later, a tile can carry a few voxel pieces.
+
+### On disk
+
+- One store per world and dimension, one file per region: voxels near, tiles far.
+- Each piece has a version, its source and the generator's settings, so a changed mod or preset only redoes what it affects.
+- Far tiles are averaged from the voxels where those exist, and come from the generator elsewhere.
+
+## How it is drawn
+
+**Voxels**
+- Meshes are built on worker threads, neighbouring faces merged, about 8 bytes a face.
+- Hidden sections are skipped on the graphics card using the previous frame's depth; the rest goes out in one call per layer.
+
+**Surface**
+- One fixed grid per level, moved around the player; the graphics card reads the heights from the tiles. No mesh is built, so land appears as soon as its tile is sent.
+- 512 × 512 points a level: about 2.5 million triangles for six levels. Half of that (256) would leave 16-pixel straight edges on the skyline.
+- Averaging lowers mountain tops. The highest height in the cell pulls ridges back up; how much is judged in game.
+- Heights and colours blend over the last part of each level.
+
+**Where they meet**
+- Game chunks to voxels: packs already fade DH land in around the game's render distance.
+- Voxels to surface: the surface continues inwards under the voxels at each cell's *lowest* height, and the voxels fade out over a few chunks with a dither pattern.
+
+**Forests:** real tree voxels near, then a second surface at canopy height with a noisy edge, then only colour and roughness.
+
+**Water:** its own surface at its true height, solid when very far, drawn with the pack's water program.
+
+**World curve:** the same bend in the drawing and in the culling. At Earth's size the drop is 84 blocks at 2,048 chunks and 337 at 4,096.
+
+**Graphics cards:** OpenGL first, for 1.21.1 and 26.1.2, with no vendor extension. Newer Minecraft versions can run on Vulkan, so all graphics calls stay in one package.
+
+## Where the land comes from
+
+Best source first; a worse one never replaces a better one:
+
+1. real chunks, loaded or saved;
+2. land sent by a server;
+3. a generator's full-detail and medium rings;
+4. a generator's horizon.
+
+**The interface for generators** has two parts:
+
+- **sections of blocks** for the near land. wgaccel already writes its rings to an interface of its own, `LodTarget`, with Voxy as one of several users, so the new mod becomes one more;
+- **surface cells** for the far land. This part is new.
+
+**What wgaccel's horizon has to change.** Today it asks for a height every 64 blocks and a biome every 128, without rivers or erosion, and picks blocks. To feed the surface it has to:
+
+- ask at the spacing of each level: about 5.0 million heights for six levels, against 4.2 million today, so the time should stay close to today's 11.6 s on the test server **(estimate)**;
+- write kinds and shares. The "looks" it already learns per biome, height and slope supply them, and its forest shares too.
+
+Rivers and erosion are missing from the horizon. That matters little far out and shows closer in, so the first levels take their cells from the rings' own columns.
+
+**Travelling** is cheap for the surface: flying at 33 blocks a second needs about 17,000 new cells a second for each direction moved in, and the horizon makes around 350,000. The near voxels are what costs, as with Voxy today.
+
+## Production plan
+
+Each step ends with something to look at and a rule for stopping. The two riskiest questions, shaders and moire, come first because they are also the cheapest to answer.
+
+**Where:** this repository, MIT, with wgaccel's layout (`common`, `neoforge`, `fabric`, one folder per Minecraft version). The generator interface lives there. wgaccel gets a small class that implements it, added only when the performance work in progress is committed.
+
+**Target first:** Minecraft 1.21.1 NeoForge with FreeTerraForged, then 26.1.2 Fabric with Conquest.
+
+### Step 1: shader test
+
+No real land: a coloured plane 60,000 blocks wide with some smooth hills, and a field of voxel steps from 200 to 1,000 blocks away.
+
+- Packs: Complementary Unbound, BSL, Photon; then Solas and Bliss. Also without a pack.
+- **Passes if:** no shader error; the land joins the game's chunks at the right height; fog, clouds and water are correct in front of and behind it; no smearing when turning; day, sunset, night and rain look right; the voxel steps are not too plain next to real chunks.
+- **If it fails:** ask the Iris developers for an interface, or try the packs' Voxy interface. If neither works, stop.
+
+**Results (29 December 2026, NeoForge 1.21.1, Iris 1.8.14-beta.1, 1080p, RX 9070 XT).** Judged on pictures taken by `run-test.sh` in a flat world, not yet by a player:
+
+| Pack | Shader errors | Picture |
+|---|---|---|
+| none | none | Right in all six scenes |
+| Complementary Unbound r5.10.1 | none | Right |
+| BSL v10.1.8 | none | Right; hides land far above the world's height limit (below) |
+| Photon v1.4 | none | Right |
+| Solas V3.9 | none | Right |
+| Bliss (unstable) | none | Right; its fog after rain is its own, the same without our land |
+
+- The scenes are day from the ground and from above, sunset, night, rain and turning. Clouds, haze, water and the sun sit correctly in front of and behind the land, and no smearing shows in the turning picture. Real movement still has to be seen by eye.
+- **Cost:** 0.5 to 1.4 ms a frame with Bliss and Complementary (3.8 million triangles, nothing culled, one run each in a hidden window). This compares with no far land at all, not with Voxy.
+- **Iris reads its first pack before NeoForge starts mods.** The mod now decides whether it is on at that moment; before, the pack of the last session had no far land until it was reloaded.
+- **BSL hides land more than 96 blocks above the world's height:** it takes it for DH's clouds. Real land never gets there.
+- **In the real game** (NeoForge 21.1.265, with wgaccel and a resource pack): the finished jar works without a pack, with Photon v1.4 and with Helian v1.3.14. Seen in still pictures so far.
+- **Found there:** single-pixel holes where joined faces of different lengths meet, and at the border between steps and smooth land. Fixed in the test land: tops reach 0.04 block under their neighbours, short walls hang down on both sides of the border, and water is one grid with shared corners, because transparent faces must not overlap (about 105 holes a picture before, 0 or 1 after). The near voxels of step 3 need the same care. Coasts of the smooth surface look ragged and dashed, because the colour changes from corner to corner: step 2 needs a finer way to draw the edge between sand and water.
+- **Moire on the steps** (seen by the user at 500 blocks and more): the sides of single blocks get thinner than a pixel well before the tops do. Each vertex now also carries the colour and slope of the ground around it, and takes them as a block shrinks from 3 pixels to 1.2 (260 to 640 blocks at 1080p and a 70° view). It is done where the vertex is read, so it works with every pack. The near voxels of step 3 need this too; trees do not have it yet. The user moved around in the game: "moire is gone".
+- **Not checked:** switching off beside Voxy or DH, resizing the window, Fabric and 26.1.2.
+
+### Step 2: the far surface with real land
+
+- Six levels, grid, blending, fed by wgaccel's horizon through the new interface. No disk, no forest layer, water as a flat colour. Nothing yet between the game's chunks and 1,000 blocks.
+- **Measure** at the same spots as Voxy with today's horizon and `voxySmooth` on: how much the picture changes from frame to frame while moving, frame time, graphics memory, time until complete. A still picture is not a test for moire: earlier fixes looked better in stills and worse in motion.
+- **Passes if:** the frame-to-frame change past 1,000 blocks is at most half of Voxy's, at under 1 ms a frame at 1440p on the RX 9070 XT, and it looks better to you. These are targets, not predictions.
+- **If not:** stop. The surface is the reason for this mod.
+
+**Results (29 December 2026).** NeoForge 1.21.1, a FreeTerraForged world with seed 0, 1440p, no shader pack, RX 9070 XT. The camera flies 400 blocks high in four directions, by exact steps of 0.55 block a frame; only land past 1,000 blocks is compared. Voxy is Neo-Voxy 0.5.1-beta.1 with wgaccel's horizon and rings to 2,048 chunks and `voxySmooth` at 100.
+
+| | AFAICS | Voxy | Target |
+|---|---|---|---|
+| Change from frame to frame (of 255) | 0.35 | 1.78 | half of Voxy's |
+| Flicker (there and back again) | 0.49 | 3.54 | |
+| Pixels flashing | 0.28 % | 3.85 % | |
+| Whole frame on the graphics card | 0.38 ms (0.10 without far land) | 2.10 ms | land under 1 ms |
+| Complete after joining | 18 s, out to 57,344 blocks | horizon 14 s out to 32,768 blocks; its rings about 100 s | |
+
+- **The missing trees are not why it is calm:** Voxy without trees, plants and structures flickers slightly more (3.96).
+- **Graphics memory:** the surface's textures take 96 MB, and two depth textures 28 MB at 1440p. The whole game took 4.2 GB, against 5.7 GB with Voxy and 1.05 GB without far land. Most of the difference appears when wgaccel's eight generator threads start, and is not given back when they are done: something to improve there.
+- **Shader packs:** Complementary Unbound, Photon and Solas draw it correctly in pictures. Their numbers say little: their own clouds stand between that camera and the land.
+- **What it shows:** heights before erosion, biomes, and blocks with their shares worked out by wgaccel for about 1,300 kinds of place. Colours come from the player's textures. Forests are only a colour.
+- **Drawn from the game's own chunks outwards,** not from 1,000 blocks: it costs nothing more and leaves no gap. Under 1,000 blocks it looks blurred; that part belongs to step 3.
+
+**Decided while building it:**
+
+- A cell keeps up to four *kinds of place* with weights, and each kind lists its blocks and their shares, instead of three kinds of ground of its own. A kind learnt better later, or a new resource pack, only repaints.
+- Points, not squares: every second point of a level is one of the next. With distance a point moves onto the line between two points of the next level, so no edge shows and nothing jumps when the squares move.
+- A level draws 960 of its 1,024 points and hands over at 448 from the camera, so six levels reach 57,344 blocks, not 65,536.
+- One point per cell (4.1 million triangles in view), not every second one: it is cheap enough.
+- Heights are softened by their neighbours except on peaks: a cliff crossing the grid is a row of teeth otherwise.
+- Without a pack, far water must test the game's own depth, or it is drawn over near hills.
+
+**In game:** the user looked at it on 29 December 2026: "looks promising", and step 3 could start.
+
+**Still open:** no far land on servers or in worlds other than FreeTerraForged's and Conquest's; no rivers or erosion, so the land does not meet the real chunks exactly; Conquest not tried; travelling fast over long distances not measured; rock colours of single mountains (granite, limestone) are averaged away.
+
+### Step 3: near voxels
+
+- Taking in real chunks, block changes, meshes, culling, store on disk. Then wgaccel's rings.
+- **Passes if:** the whole picture costs no more per frame than Voxy at the same distance, a changed block shows within a second, and nothing is missing after a teleport or rejoin.
+- This is the largest step, and the one where Voxy is strongest. Before starting it, we look at step 2's numbers and decide again.
+
+**Results (29 December 2026).** Same world, camera and graphics card as in step 2, 12 chunks of render distance. Blocks reach 880 blocks; all chunks out to 944 are known.
+
+| | AFAICS | Voxy | Target |
+|---|---|---|---|
+| Whole frame on the graphics card, no pack | 1.02 ms | 2.10 ms | no more than Voxy |
+| A changed block shows after | 0.40 to 0.44 s | not measured | under 1 s |
+| Missing after a teleport of 5,000 blocks, the way back, a texture reload, a rejoin | nothing | not measured | nothing |
+| Past 1,000 blocks: change from frame to frame / flicker / pixels flashing | 0.42 / 0.61 / 0.38 % | 1.78 / 3.54 / 3.85 % | |
+| 430 to 1,000 blocks: the same | 5.07 / 9.17 / 9.85 % | 6.79 / 13.2 / 14.3 % | |
+
+- **In game:** the user looked at it on 29 December 2026: "looks right in game".
+- **Time until all is there:** first visit 48 s (the surface after 27 s), rejoining 22 s from disk with nothing made again. A teleport to new land takes 34 s, to known land under 4 s.
+- **With packs, whole frame:** BSL 3.8 ms, Photon 3.9, Complementary 4.2, Solas 5.0. Voxy was not measured with packs.
+- **Size:** 7.4 million faces kept, 2.3 million drawn, 66 MB on the graphics card (130 MB after a texture reload). A chunk takes about 2.5 KB in memory and on disk.
+- **Found with packs:** they thin out the game's own chunks near the edge of the view and expect far land behind them. Our blocks were left out up to that edge, so the land had see-through hills and strips of haze. With a pack they now start at 62% of the render distance, at no measurable cost.
+
+**Decided while building it:**
+
+- No dither where blocks meet the surface. Between 640 and 880 blocks the blocks sink into the surface's height and take its colour, in the vertex shader, so it works with every pack.
+- Near by, the surface takes its heights and colours from the real chunks, so both agree where they meet.
+- Only blocks that light from the sky reaches, or that touch open water, are kept. Dark caves are one filled block. Plants are left out.
+- One size of block, not two: at 880 blocks one block is still about a pixel.
+- Hidden sections are not skipped on the graphics card: sides facing away and sections out of view are, and that was enough.
+- Everything is OpenGL 3.2 without extensions.
+- Real chunks always win over generated ones. Generated ones carry the version and settings of their generator and are made again when those change.
+
+**Still open:** servers show nothing yet; far forests are a brighter green than the trees in front of them; borders between biome colours on blocks are hard; the surface just past 900 blocks looks soft and blotchy. Not tried: Conquest, Lifeforged, Patrix, flying fast, the game's own renderer without Sodium, the End.
+
+### Step 4: joining it all up
+
+- Voxels to surface without a visible line, forest layer, water and coasts, peaks, snow shares.
+- Colours against pictures of the real chunks from the same place.
+- **Passes if:** the change-over is hard to find in FreeTerraForged and in Conquest. It will take the most rounds in game.
+
+**Results so far (29 December 2026).** Same world, camera and graphics card as in step 3; no pack unless named.
+
+| | Step 4 | Step 3 | Voxy |
+|---|---|---|---|
+| Past 1,000 blocks: change from frame to frame / flicker / pixels flashing | 0.76 / 0.92 / 0.62 % | 0.42 / 0.61 / 0.38 % | 1.78 / 3.54 / 3.85 % |
+| Whole frame on the graphics card | 1.06 ms | 1.02 ms | 2.10 ms |
+| With BSL / Complementary | 3.84 / 4.30 ms | 3.78 / 4.21 ms | |
+| A changed block shows after | 0.40 to 0.48 s | 0.40 to 0.44 s | |
+| Missing after a teleport, the way back, a texture reload, a rejoin | nothing | nothing | |
+
+More flicker than in step 3: trees and rock now show on the surface. (The packs were measured before the last change to the trees.)
+
+**How it works now:**
+
+- **Two passes.** The quick one guesses kinds of place and has everything out to 57,344 blocks in about 25 s. The exact one then replaces the finest level (760 to about 1,800 blocks) with wgaccel's real columns, nearest first: 936 tiles in about 110 s with 8 threads. They are kept on disk, so a rejoin takes about 17 s. Rougher levels are averaged from exact finer ones.
+- **The quick pass gets biomes right** since it runs FreeTerraForged's own erosion filter on its points: without it "plains" stood where there were jagged peaks, meadows and snowy slopes.
+- **Trees raise and colour the surface.** Seen at a slant they hide the ground between them and show their shaded sides, so they count for more, and darker, than from straight above. A lone tree raises its point only so far, or it is drawn as a cone.
+- Bamboo, huge mushrooms and snow on treetops are trees, not ground.
+
+**Measured against the real blocks** (`COMPARE=kinds` or `exact ./run-test.sh none`; 148 tiles around the origin):
+
+- Exact tiles: colours within about 5 of 255 in the commonest biomes, heights mostly within 3 blocks (in jungle up to 7 too low), tree cover within 0.06. Crowns stand up to 2 blocks too high.
+- Quick tiles: biomes and tree cover match in the commonest biomes; snowy peaks are about 20 of 255 too dark, because snow and rock are mixed to grey.
+- The same view drawn as blocks and as surface: meadow, rock and snow within 1 to 4 %; dark woods up to 16 % too light in blue; cherry woods were 9 to 15 % too dark, and slightly less since.
+
+**Still open:** the user's look in game; Conquest (the user's Conquest instances are Fabric 26.1.2, AFAICS so far NeoForge 1.21.1); coasts were not worked on; past about 1,800 blocks rock and snow are still the quick guess.
+
+### Step 5: first release
+
+- 26.1.2 Fabric. Nether and End, resizing, changing dimension, reloading packs.
+- Settings page, progress display, clear messages when Voxy or DH is installed.
+- Worlds explored before the mod was installed: their saved chunks read in.
+- Checks without wgaccel, without FreeTerraForged and without Iris, so that no missing mod crashes the game.
+- Singleplayer; on servers, only what the player has seen.
+
+### Step 6: servers
+
+- Land sent by priority with a bandwidth limit, starting from wgaccel's existing channel.
+
+### Step 7: later
+
+- Far shadows, village lights at night, voxel pieces for tall builds, the 26.3 generation of Iris, Vulkan.
+
+### How the work splits
+
+After step 1, three parts only meet at the interfaces and can go on side by side: **drawing** (needs the game), **store and meshes** (testable without the game) and **land** (wgaccel, testable on a server). What sets the pace is the number of looks in game, not the writing.
+
+## Risks
+
+- **Iris:** standing in for DH uses Iris's internals. An Iris update can break it, so it stays in one package per Iris generation, with a clean "off" when something is missing. Asking the Iris developers for an official way is worth doing once step 1 works.
+- **Matching Voxy near the player:** its culling and streaming are very good and years old. We must equal it there to replace it; the gain is further out.
+- **Other mods made for Voxy** (server companions, generators, add-ons) will not work with ours. wgaccel's own features cover generation and later servers.
+- **Two kinds of land** mean two code paths and a border between them. The change-over and matching colours decide whether it shows.
+- **Packs' own noise:** some packs add a fine grain to DH land, which can shimmer far away. We cannot change it.
+- **Conquest:** partial blocks and layers need true heights near and true averages far.
+
+## Licences
+
+| Project | Licence | What we may do |
+|---|---|---|
+| Voxy, Neo-Voxy | All rights reserved | Nothing copied. Voxel code is written from scratch, not from their source. |
+| Iris | LGPL 3 | Call and hook. Copied code would keep that licence, so write our own. |
+| Distant Horizons | LGPL 3 | Same as Iris. |
+| Zenith Farview | All rights reserved | Nothing copied. Tried 29 December 2026: seems broken with FreeTerraForged. |
+| Farland | MIT | Reuse with credit. |
+| wgaccel | MIT | Ours. |

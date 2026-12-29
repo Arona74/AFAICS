@@ -1,0 +1,30 @@
+#!/bin/sh
+# ./run-test.sh "none;ComplementaryUnbound_r5.10.1.zip" [seconds]: pictures of the test land with each pack, in
+# versions/1.21.1/neoforge/run/afaics-test. OFF=1 before it: without our land; FPS=260: no limit;
+# SOFT=false: blocks keep their look at any distance; SCENES=78: only these scenes.
+# COMPARE=kinds (as first made) or exact: only maps and numbers of the surface against the real blocks, in afaics-test/compare.
+# NEAR=false: the surface without the blocks near by.
+# WORLD=ftf: real land in a FreeTerraForged world at 1440p, with numbers (LandTest; WAIT, LABEL: for another mod's land).
+# Refuses to run beside another game. Stops at the first crash. Only ever stops the game it started itself.
+export JAVA_HOME="${JAVA_HOME_21:-/c/Program Files/Eclipse Adoptium/jdk-21.0.13.9-hotspot}"
+cd "$(dirname "$0")" || exit 1
+L=versions/1.21.1/neoforge/run/logs/latest.log
+if powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='javaw.exe' or Name='java.exe'\" | Where-Object { \$_.CommandLine -like '*net.minecraft.client.main.Main*' -or \$_.CommandLine -like '*PrismLauncher*' -or \$_.CommandLine -like '*dli.config*' } | ForEach-Object { 'open' }" | grep -q open; then
+  echo "another game is open: not started"; exit 1
+fi
+rm -f "$L" run-test.log
+./gradlew :1.21.1:neoforge:runClient "-Ptest=$1" ${OFF:+-Poff} ${FPS:+-Pfps=$FPS} ${SOFT:+-Psoft=$SOFT} ${SCENES:+-Pscenes=$SCENES} ${WORLD:+-Pworld=$WORLD -Pwidth=2560 -Pheight=1440} ${LABEL:+-Plabel=$LABEL} ${WAIT:+-Pwait=$WAIT} ${THREADS:+-Pthreads=$THREADS} ${NEAR:+-Pnear=$NEAR} ${COMPARE:+-Pcompare=$COMPARE} "-Porg.gradle.java.installations.auto-detect=false" \
+  "-Porg.gradle.java.installations.paths=C:\\Program Files\\Eclipse Adoptium\\jdk-21.0.13.9-hotspot" > run-test.log 2>&1 &
+G=$!
+END=$(( $(date +%s) + ${2:-110} ))
+while kill -0 $G 2>/dev/null; do
+  sleep 1
+  if [ "$(date +%s)" -ge "$END" ] || grep -qE 'Exception in thread "main"|Crash report saved|ModLoadingException|Failed to start|This crash report has been saved|far land could not be made|could not be made; more' run-test.log; then
+    echo "stopping the test game"; sleep 1
+    powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='java.exe'\" | Where-Object { \$_.CommandLine -like '*dli.config=*GITHUB*afaics*' } | ForEach-Object { Stop-Process -Id \$_.ProcessId -Force }"
+    break
+  fi
+done
+wait $G; echo "exit $?"
+grep -hE 'AFAICS|TEST|WGA makes' "$L" 2>/dev/null | grep -E 'AFAICS/\]|WGA makes' | cut -c1-600 | head -80
+grep -hnE 'ERROR|FATAL|InjectionError|Exception|error:|FAILED|went wrong|could not be' "$L" run-test.log 2>/dev/null | grep -viE 'realms|yggdrasil|authlib|Error loading class|refmap|REFMAP' | cut -c1-300 | sort -u | head -25

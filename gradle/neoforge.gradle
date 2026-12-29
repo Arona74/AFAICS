@@ -1,0 +1,94 @@
+// NeoForge's jar for one Minecraft version: neoforge/src and the version's common project.
+apply plugin: 'com.gradleup.shadow'
+
+architectury {
+    platformSetupLoomIde()
+    neoForge()
+}
+
+sourceSets.main {
+    java.srcDir rootProject.file('neoforge/src/main/java')
+    resources.srcDir rootProject.file('neoforge/src/main/resources')
+}
+
+configurations {
+    common
+    shadowCommon
+    compileClasspath.extendsFrom common
+    runtimeClasspath.extendsFrom common
+    developmentNeoForge.extendsFrom common
+}
+
+repositories {
+    maven { url 'https://maven.neoforged.net/releases/' }
+}
+
+dependencies {
+    neoForge "net.neoforged:neoforge:${neo_version}"
+    common(project(path: sibling('common'), configuration: 'namedElements')) { transitive = false }
+    shadowCommon(project(path: sibling('common'), configuration: 'transformProductionNeoForge')) { transitive = false }
+}
+
+loom {
+    runs {
+        client {
+            // -Ptest="none;Pack.zip": ShaderTest opens a flat world, takes screenshots with each pack and closes the game.
+            if (project.hasProperty('test')) {
+                property 'afaics.test', project.property('test').toString()
+            }
+            // -Pworld=ftf: LandTest instead, in a FreeTerraForged world (that mod and wgaccel in run/mods).
+            property 'afaics.world', (project.findProperty('world') ?: 'land').toString()
+            ['wait', 'label', 'threads', 'near', 'compare'].each { name ->
+                if (project.hasProperty(name)) {
+                    property "afaics.${name}", project.property(name).toString()
+                }
+            }
+            // -Poff: the same without our land, to compare.
+            if (project.hasProperty('off')) {
+                property 'afaics.off', 'true'
+            }
+            // -Pscenes=78: only these scenes.
+            if (project.hasProperty('scenes')) {
+                property 'afaics.scenes', project.property('scenes').toString()
+            }
+            // -Psoft=false: single blocks keep their look at any distance.
+            if (project.hasProperty('soft')) {
+                property 'afaics.soft', project.property('soft').toString()
+            }
+            // -Pfps=260: no limit, to compare the cost.
+            if (project.hasProperty('fps')) {
+                property 'afaics.fps', project.property('fps').toString()
+            }
+            programArgs '--width', (project.findProperty('width') ?: '1920').toString(), '--height', (project.findProperty('height') ?: '1080').toString()
+            vmArg '-Xmx4G'
+        }
+    }
+}
+
+processResources {
+    def properties = [mod_version: version, minecraft_version: minecraft_version, neo_range: neo_range]
+    inputs.properties properties
+    filesMatching('META-INF/neoforge.mods.toml') {
+        expand properties
+    }
+}
+
+shadow {
+    addShadowVariantIntoJavaComponent = false
+}
+
+jar {
+    archiveClassifier = 'dev'
+}
+
+shadowJar {
+    exclude 'architectury.common.json'
+    configurations = [project.configurations.shadowCommon]
+    archiveClassifier = 'dev-shadow'
+}
+
+remapJar {
+    input.set shadowJar.archiveFile
+    dependsOn shadowJar
+    archiveClassifier = null
+}

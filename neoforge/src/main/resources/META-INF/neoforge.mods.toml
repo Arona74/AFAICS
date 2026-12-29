@@ -1,0 +1,26 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+
+[[mods]]
+modId="afaics"
+version="${mod_version}"
+displayName="AFAICS"
+description='''As Far As I Can See: distant land. This version only draws a test landscape, to check shader packs.'''
+
+[[mixins]]
+config="afaics.mixins.json"
+
+[[dependencies.afaics]]
+    modId="neoforge"
+    type="required"
+    versionRange="${neo_range}"
+    ordering="NONE"
+    side="CLIENT"
+
+[[dependencies.afaics]]
+    modId="minecraft"
+    type="required"
+    versionRange="[${minecraft_version}]"
+    ordering="NONE"
+    side="CLIENT"

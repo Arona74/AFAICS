@@ -1,0 +1,30 @@
+// The mod itself, for one Minecraft version: the shared code (common/src) and the version's own (versions/<mc>/common/src).
+architectury {
+    common('neoforge')
+    injectInjectables = false
+}
+
+sourceSets.main {
+    java.srcDir rootProject.file('common/src/main/java')
+    resources.srcDir rootProject.file('common/src/main/resources')
+}
+
+processResources {
+    def properties = [mixin_java: mixin_java]
+    inputs.properties properties
+    filesMatching('*.mixins.json') {
+        expand properties
+    }
+}
+
+// Mixin 0.17.4 makes @Redirect's `at` an array, which older loaders cannot read (as in wgaccel).
+configurations.matching { it.name == 'compileClasspath' }.configureEach {
+    resolutionStrategy.force 'net.fabricmc:sponge-mixin:0.17.3+mixin.0.8.7'
+}
+
+dependencies {
+    // Mixin and MixinExtras at compile time (the loaders bring their own in the game).
+    modImplementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
+    // Optional at run time, never copied into the jar: Iris (copy its jar into libs/ to build).
+    compileOnly rootProject.files('libs/iris-neoforge-1.8.14-beta.1+mc1.21.1.jar')
+}

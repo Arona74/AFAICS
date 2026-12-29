@@ -1,0 +1,25 @@
+pluginManagement {
+    repositories {
+        maven { url 'https://maven.fabricmc.net/' }
+        maven { url 'https://maven.architectury.dev/' }
+        maven { url 'https://maven.neoforged.net/releases/' }
+        gradlePluginPortal()
+    }
+}
+
+plugins {
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+rootProject.name = 'afaics'
+
+// The same layout as wgaccel: common/ and neoforge/ hold what every Minecraft version shares, versions/<mc>/ what differs.
+// Fabric and 26.1.2 come later (docs/design.md, step 5).
+['1.21.1'].each { mc ->
+    include ":$mc"
+    project(":$mc").projectDir = file("versions/$mc")
+    ['common', 'neoforge'].each { part ->
+        include ":$mc:$part"
+        project(":$mc:$part").projectDir = file("versions/$mc/$part")
+    }
+}
