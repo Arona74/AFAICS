@@ -6,6 +6,7 @@ import com.afaics.surface.Levels;
 import com.afaics.surface.Tile;
 import net.minecraft.client.Minecraft;
 import org.joml.Matrix4fc;
+import org.joml.Vector3fc;
 import org.lwjgl.opengl.GL11C;
 import org.lwjgl.opengl.GL20C;
 import org.lwjgl.opengl.GL32C;
@@ -55,6 +56,7 @@ public final class Shaders {
       uniform vec2 afaicsOver;
       uniform vec2 afaicsSink;
       uniform float afaicsShade;
+      uniform vec3 afaicsSun;
       vec3 afaicsPlace;
       vec4 afaicsShown;
       vec3 afaicsUp;
@@ -64,13 +66,15 @@ public final class Shaders {
           return vec3(float(c & 255u), float(c >> 8 & 255u), float(c >> 16 & 255u)) / 255.0;
       }
       // Ground under grass is darker with packs, whose blades shade it and each other: all: how much of it they hide, over the material.
-      float afaicsDim(int all) {
-          return pow(1.0 - afaicsShade * float(all >> 4) / 8.0, 1.0 / 2.2);
+      // from: its place seen from the camera. With the sun behind the camera the blades hide their own shadows, against it one sees them all.
+      float afaicsDim(int all, vec3 from) {
+          float against = 0.4 + 0.6 * (0.5 + 0.5 * dot(normalize(from), afaicsSun));
+          return pow(1.0 - afaicsShade * against * float(all >> 4) / 8.0, 1.0 / 2.2);
       }
-      vec4 afaicsGround(ivec3 at) {
+      vec4 afaicsGround(ivec3 at, vec3 from) {
           vec4 colour = texelFetch(afaicsColours, at, 0);
           int all = int(colour.a * 255.0 + 0.5);
-          return vec4(colour.rgb * afaicsDim(all), float(all & 15));
+          return vec4(colour.rgb * afaicsDim(all, from), float(all & 15));
       }
       uint afaicsMap(ivec2 block) {
           return texelFetch(afaicsMask, block >> 4 & 255, 0).r;
@@ -137,7 +141,8 @@ public final class Shaders {
               inside.xz = inside.xz * 0.5 + 0.5;
           }
           vec3 place = vec3(vec2(first.xz - afaicsCamera) - afaicsWithin, float(first.y)).xzy + inside;
-          float blocks = length(vec3(place.x, place.y + afaicsOffset.y, place.z));
+          vec3 from = vec3(place.x, place.y + afaicsOffset.y, place.z);
+          float blocks = length(from);
           float pixel = blocks / afaicsPixels;
           // Joined faces of different lengths leave single holes between them: each reaches a little under the next.
           if (solid) {
@@ -147,13 +152,13 @@ public final class Shaders {
           float into = (map & 4u) != 0u ? afaicsInto(length(place.xz), large) : 0.0;
           vec3 up = vec3(0.0);
           if (side < 2) up.x = positive * 2.0 - 1.0; else if (side < 4) up.y = positive * 2.0 - 1.0; else up.z = positive * 2.0 - 1.0;
-          vec4 colour = vec4(afaicsRgb(side == 3 ? look.x : look.y) * afaicsDim(int(look.x >> 24)), 1.0);
+          vec4 colour = vec4(afaicsRgb(side == 3 ? look.x : look.y) * afaicsDim(int(look.x >> 24), from), 1.0);
           if (!solid) {
               colour = vec4(afaicsRgb(look.x), 190.0 / 255.0);
           } else if (side != 2 && side != 3 && look.y >> 24 == 0u) {
               // Grass on the step below hides this side: one sees its tips, lit like the ground.
               float hidden = float(look.x >> 28) / 8.0;
-              colour.rgb = mix(colour.rgb, afaicsRgb(look.x) * afaicsDim(int(look.x >> 24)), hidden);
+              colour.rgb = mix(colour.rgb, afaicsRgb(look.x) * afaicsDim(int(look.x >> 24), from), hidden);
               up = mix(up, vec3(0.0, 1.0, 0.0), hidden);
           }
           if ((map & 4u) != 0u && max(far, into) > 0.0) {
@@ -165,7 +170,7 @@ public final class Shaders {
                   mix(texelFetch(afaicsHeights, ivec3(a.x, b.y, 0), 0).rg, texelFetch(afaicsHeights, b, 0).rg, part.x), part.y) * (65535.0 / 16.0) + LOWEST;
               ivec3 nearest = ivec3((block + 2 >> 2) & (POINTS - 1), 0);
               if (solid) {
-                  vec3 ground = afaicsGround(nearest).rgb;
+                  vec3 ground = afaicsGround(nearest, from).rgb;
                   vec2 slope = texelFetch(afaicsSlopes, nearest, 0).rg;
                   vec3 smooth_ = vec3(slope.x, sqrt(max(0.0, 1.0 - dot(slope, slope))), slope.y);
                   // A tree keeps its own colour until it goes down into the wood's.
@@ -241,11 +246,12 @@ public final class Shaders {
               afaicsPlace = vec3(flat_.x, height.g, flat_.y);
               return;
           }
-          vec4 colour = afaicsGround(here);
+          vec3 from = vec3(flat_.x, height.r + afaicsOffset.y, flat_.y);
+          vec4 colour = afaicsGround(here, from);
           vec2 slope = texelFetch(afaicsSlopes, here, 0).rg;
           afaicsMaterial = int(colour.a + 0.5);
           if (next > 0.0) {
-              colour = mix(colour, (afaicsGround(one) + afaicsGround(other)) * 0.5, next);
+              colour = mix(colour, (afaicsGround(one, from) + afaicsGround(other, from)) * 0.5, next);
               slope = mix(slope, (texelFetch(afaicsSlopes, one, 0).rg + texelFetch(afaicsSlopes, other, 0).rg) * 0.5, next);
           }
           afaicsShown = vec4(colour.rgb, 1.0);
@@ -265,6 +271,9 @@ public final class Shaders {
    public static final float[] over = {Near.START, Near.END};
 
    private static final float[] sink = {Near.START, Near.END};
+
+   /** Towards the sun in the last pack's program, for the tests. */
+   public static final org.joml.Vector3f sun = new org.joml.Vector3f(0, 1, 0);
 
    private Shaders() {
    }
@@ -314,17 +323,22 @@ public final class Shaders {
       }
    }
 
-   /** How much darker packs make ground wholly under grass: measured in Conquest against the game's own chunks (LandTest, GRASS). */
-   private static final float SHADE = Float.parseFloat(System.getProperty("afaics.shade", "0.7"));
+   /** How much darker packs make ground wholly under grass, seen straight against the sun: measured in Conquest against the game's own chunks (LandTest, GRASS). */
+   private static final float SHADE = Float.parseFloat(System.getProperty("afaics.shade", "1"));
 
-   /** The uniforms of {@link #INPUT}; pack: a shader pack's program; the land's origin seen from the camera, the height in pixels of a block one block away. */
-   public static void input(int program, boolean pack, Matrix4fc projection, float x, float y, float z) {
+   /** The uniforms of {@link #INPUT}; sun: towards the sun, or the moon at night, one long, for a shader pack's program, else null; the land's origin seen from the camera, the height in pixels of a block one block away. */
+   public static void input(int program, Vector3fc sun, Matrix4fc projection, float x, float y, float z) {
       GL20C.glUniform1i(GL20C.glGetUniformLocation(program, "afaicsKind"), 0);
       GL20C.glUniform3f(GL20C.glGetUniformLocation(program, "afaicsOffset"), x, y, z);
       GL20C.glUniform1f(GL20C.glGetUniformLocation(program, "afaicsHole"), FarView.hole());
       GL20C.glUniform1f(GL20C.glGetUniformLocation(program, "afaicsGame"), FarView.whole());
       GL20C.glUniform2f(GL20C.glGetUniformLocation(program, "afaicsOver"), over[0], over[1]);
-      GL20C.glUniform1f(GL20C.glGetUniformLocation(program, "afaicsShade"), pack ? SHADE : 0);
+      GL20C.glUniform1f(GL20C.glGetUniformLocation(program, "afaicsShade"), sun != null ? SHADE : 0);
+      if (sun != null) {
+         Shaders.sun.set(sun);
+      }
+
+      GL20C.glUniform3f(GL20C.glGetUniformLocation(program, "afaicsSun"), Shaders.sun.x, Shaders.sun.y, Shaders.sun.z);
       Units.tell(program);
       float pixels = Minecraft.getInstance().getMainRenderTarget().height / 2.0F * projection.m11();
       sink(pixels);

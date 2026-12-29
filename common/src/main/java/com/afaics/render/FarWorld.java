@@ -34,6 +34,8 @@ public final class FarWorld {
    final BlockLooks looks;
    /** The render thread's; made there with the first picture. */
    NearGpu nearGpu;
+   /** The grass just past the game's chunks; made with the first picture too. */
+   volatile Meadow meadow;
    private final Taking taking;
    private final Crew crew;
    private volatile Surface surface;
@@ -98,6 +100,11 @@ public final class FarWorld {
          return true;
       }
 
+      Meadow meadow = this.meadow;
+      if (meadow != null && meadow.run()) {
+         return true;
+      }
+
       Halves halves = this.halves;
       if (sweep) {
          // The far country takes minutes, a piece of it seconds: the first thread leaves it to the others, some make the near land exact meanwhile.
@@ -124,6 +131,14 @@ public final class FarWorld {
       if (this.fine != null) {
          this.fine.close();
       }
+   }
+
+   Meadow meadow() {
+      if (this.meadow == null && Meadow.wanted() && BLOCKS) {
+         this.meadow = new Meadow(this, this.names);
+      }
+
+      return this.meadow;
    }
 
    FarLand land() {
@@ -204,6 +219,11 @@ public final class FarWorld {
                old.nearGpu.free();
                old.nearGpu = null;
             }
+
+            if (old.meadow != null) {
+               old.meadow.free();
+               old.meadow = null;
+            }
          });
       }
 
@@ -222,6 +242,10 @@ public final class FarWorld {
 
          if (current.nearGpu != null) {
             current.nearGpu.repaint();
+         }
+
+         if (current.meadow != null) {
+            current.meadow.repaint();
          }
 
          if (current.surface != null) {

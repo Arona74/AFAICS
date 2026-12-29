@@ -16,7 +16,8 @@ final class Units {
    static final int LOOKS = 6;
    static final int MASK = 7;
    static final int GAME_DEPTH = 8;
-   private static final String[] NAMES = {"afaicsHeights", "afaicsSlopes", "afaicsColours", "afaicsWaters", "afaicsFaces", "afaicsSections", "afaicsLooks", "afaicsMask", "gameDepth"};
+   static final int FAR_DEPTH = 9;
+   private static final String[] NAMES = {"afaicsHeights", "afaicsSlopes", "afaicsColours", "afaicsWaters", "afaicsFaces", "afaicsSections", "afaicsLooks", "afaicsMask", "gameDepth", "farDepth"};
    private static int first = -1;
 
    private Units() {

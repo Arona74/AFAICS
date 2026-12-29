@@ -18,12 +18,15 @@ import net.irisshaders.iris.pipeline.transform.PatchShaderType;
 import net.irisshaders.iris.pipeline.transform.TransformPatcher;
 import net.irisshaders.iris.samplers.IrisSamplers;
 import net.irisshaders.iris.shaderpack.programs.ProgramSource;
+import net.irisshaders.iris.uniforms.CelestialUniforms;
 import net.irisshaders.iris.uniforms.CommonUniforms;
 import net.irisshaders.iris.uniforms.builtin.BuiltinReplacementUniforms;
 import net.irisshaders.iris.uniforms.custom.CustomUniforms;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
 import org.lwjgl.opengl.GL20C;
 import org.lwjgl.system.MemoryStack;
 
@@ -43,6 +46,9 @@ final class PackProgram {
           dhMaterialId = afaicsMaterial;
       }
       """;
+   /** Towards the sun, or the moon at night, tilted as the pack wants it. */
+   private final Vector3f sun = new Vector3f(0, 1, 0);
+   private final CelestialUniforms sky;
    private final int id;
    private final ProgramUniforms uniforms;
    private final ProgramSamplers samplers;
@@ -53,6 +59,7 @@ final class PackProgram {
 
    PackProgram(IrisRenderingPipeline pipeline, ProgramSource source, boolean water) {
       String name = source.getName();
+      this.sky = new CelestialUniforms(pipeline.getSunPathRotation());
       Map<PatchShaderType, String> stages = TransformPatcher.patchDHTerrain(name, source.getVertexSource().orElseThrow(), source.getTessControlSource().orElse(null),
          source.getTessEvalSource().orElse(null), source.getGeometrySource().orElse(null), source.getFragmentSource().orElseThrow(), pipeline.getTextureMap());
       this.id = Shaders.link(name, ownVertices(stages.get(PatchShaderType.VERTEX)), stages.get(PatchShaderType.TESS_CONTROL),
@@ -125,7 +132,9 @@ final class PackProgram {
          GL20C.glUniform3f(offset, x, y, z);
       }
 
-      Shaders.input(this.id, true, projection, x, y, z);
+      Vector4f light = this.sky.getShadowLightPositionInWorldSpace();
+      this.sun.set(light.x, light.y, light.z).normalize();
+      Shaders.input(this.id, this.sun, projection, x, y, z);
       this.samplers.update();
       this.uniforms.update();
       this.custom.push(this);

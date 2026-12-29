@@ -335,21 +335,31 @@ More flicker than in step 3: trees and rock now show on the surface. (The packs 
 - One thread stays out of the far country there, so that changed blocks do not wait, and some make the near land exact meanwhile.
 - Water takes its colour from the game's own water model: Conquest's textures give it another one than the biome's.
 - Grass standing on Conquest's layers hides the sides of the steps: such sides take most of the top's colour.
-- Small plants (grass, heather, shrubs) are not drawn, but colour the ground they hide, averaged over squares of 4 x 4 blocks and their neighbours, in the blocks, the large blocks and the surface. Ground that is mostly bare, like a beach beside a meadow, keeps its own colour.
-- With shader packs, grass also shades itself. The ground under it is made darker for that, by one factor for all packs (`-Dafaics.shade`, 0.7), and the sides of steps under grass are lit like flat ground.
+- Small plants (grass, heather, shrubs) are not drawn past the ring described below, but colour the ground they hide, averaged over squares of 4 x 4 blocks and their neighbours, in the blocks, the large blocks and the surface. Ground that is mostly bare, like a beach beside a meadow, keeps its own colour.
+- With shader packs, grass also shades itself, more so seen against the sun: with the sun behind the camera the blades hide their own shadows. The ground under it is made darker by 40% to 100% of `-Dafaics.shade` (1), after the angle between view and sun, times how much of it the plants hide. One rule for all packs, fitted to Helian, Bliss and Photon. A fixed value (0.7) was tried first and was twice too dark at the user's border with the sun behind the camera.
+- The sides of steps under grass are lit like flat ground.
+- Ground that ends up looking the same shares one entry in the table of looks: 14,848 instead of 39,007 of at most 65,536 in the test place.
 
-Brightness of our meadow divided by that of the game's own chunks, at the same place, in two directions (1 is a perfect match; `GRASS=300,0 ./run-test.sh`):
+Brightness of our meadow divided by that of the game's own chunks (1 is a perfect match; `GRASS=300,0 ./run-test.sh`, three heights of the sun, two directions):
 
-| Pack | Before | After |
+| Pack | Plants' colour only, sun behind / against | With the shade, sun behind / against |
 |---|---|---|
-| None | 1.7 / 2.4 | 1.1 / 1.1 |
-| Helian | 4.2 / 4.9 | 0.9 / 1.2 |
-| Mellow | 4.6 / 5.7 | 0.8 / 1.3 |
-| Bliss | 3.6 / 4.8 | 1.0 / 1.8 |
-| Solas | 3.1 / 4.5 | 1.2 / 1.9 |
-| Photon | 6.8 / 9.3 | 1.4 / 2.4 |
+| Helian | 1.4 / 5.8 | 1.1 / 1.5 |
+| Bliss | 1.5 / 3.4 | 1.1 / 1.8 (just before the last step) |
+| Photon | 2.1 / 2.3 | 1.4 / 1.4 |
+| Solas | not measured | 1.6 / 1.2 (just before the last step) |
+| Mellow | not measured | 0.8 / 0.8 (just before the last step) |
 
-(None, Helian and Photon with the averaging of neighbouring squares, the others just before it.) Ground that ends up looking the same shares one entry in the table of looks: 14,848 instead of 39,007 of at most 65,536 here. **Still open:** Bliss and Photon show the steps of hills as dark lines close up, which the game's grass hides.
+Without a pack: 1.1 (before the plants 1.7 to 2.4). Photon and Solas are up to 2 times too bright at angles in between. Tried and dropped: announcing such ground to the packs as leaves, so that they let the sun shine through it (Photon and Solas up to 3 times too bright, no better colour).
+
+**Real grass past the border** (`render/Meadow`, since 29 December 2026). In the first 128 blocks past the game's chunks (`-Dafaics.meadow`, 0: none) the plants themselves are drawn, with the game's models, textures and program, or the pack's in its place, so each pack lights them like those in front. They thin out with distance until only the coloured ground is left.
+
+- One patch a chunk, its plants sorted by chance, so that any first part of them is a thinner meadow. At most 4 pairs of faces a plant; faces that look away from the camera are left out until it has gone 20 degrees around them.
+- Plants take their colour for their own place: Conquest varies it from block to block.
+- What far hills hide stays hidden: the far land's depth is put into the game's while the plants are drawn, then taken out where nothing was drawn (`render/Hidden`). Packs tell far land by the game's depth being empty.
+- Packs cut their blocks off at the uniform `far`; it is raised while the plants are drawn.
+- Cost at 2560 x 1440 in Conquest, 16 chunks, `BORDER=300,0 ./run-test.sh`: 135 MB (160 set aside) and 136,000 faces in view; 0.1 to 0.2 ms a frame without a pack, 0.3 with Helian and Solas, 0.9 with Mellow, 1.0 with Photon, nothing measurable with Bliss. In a FreeTerraForged world: 27 MB, under 0.1 ms.
+- **Still open:** these plants cast no shadows. Past the ring, Bliss and Photon still show the steps of hills as dark lines.
 
 ### Step 6: servers
 

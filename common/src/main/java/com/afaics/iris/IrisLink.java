@@ -5,6 +5,7 @@ import com.afaics.render.FarView;
 import com.afaics.render.Pass;
 import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.pipeline.IrisRenderingPipeline;
+import net.irisshaders.iris.pipeline.WorldRenderingPhase;
 import net.irisshaders.iris.shadows.ShadowRenderingState;
 import net.irisshaders.iris.uniforms.CapturedRenderingState;
 import org.joml.Matrix4f;
@@ -45,6 +46,34 @@ public final class IrisLink {
    public static Matrix4f projection() {
       Matrix4fc game = CapturedRenderingState.INSTANCE.getGbufferProjection();
       return new Matrix4f().setPerspective(game.perspectiveFov(), game.m11() / game.m00(), FarView.near(), FarView.far());
+   }
+
+   /** The numbers the pack gives blocks, or null: another object for another pack. */
+   public static Object blocks() {
+      return packInUse() ? net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings.INSTANCE.getBlockStateIds() : null;
+   }
+
+   /** How the game lights faces beside the pack's own light. */
+   public static com.afaics.render.Meadow.Light light() {
+      var settings = net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings.INSTANCE;
+      return packInUse() ? new com.afaics.render.Meadow.Light(!settings.shouldDisableDirectionalShading(), settings.getAmbientOcclusionLevel(), settings.shouldUseSeparateAo())
+         : new com.afaics.render.Meadow.Light(true, 1, false);
+   }
+
+   /** Runs it as part of the game's leaves and grass. */
+   public static void cutout(Runnable work) {
+      if (!(Iris.getPipelineManager().getPipelineNullable() instanceof IrisRenderingPipeline pipeline)) {
+         work.run();
+         return;
+      }
+
+      WorldRenderingPhase before = pipeline.getPhase();
+      pipeline.setPhase(WorldRenderingPhase.TERRAIN_CUTOUT);
+      try {
+         work.run();
+      } finally {
+         pipeline.setPhase(before);
+      }
    }
 
    /** The pack's far programs for a new pipeline, or null when it has none or they do not compile. */

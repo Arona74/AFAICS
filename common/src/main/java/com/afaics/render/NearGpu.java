@@ -14,7 +14,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
@@ -90,8 +89,8 @@ final class NearGpu {
    private final int mapTexture = GL11C.glGenTextures();
    private int faceBuffer;
    private int room = 1 << 20;
-   /** Free pieces of the buffer of faces: where, how long. */
-   private final TreeMap<Integer, Integer> free = new TreeMap<>();
+   /** Of the buffer of faces. */
+   private final Pieces pieces = new Pieces();
    private final ArrayDeque<Integer> freeNumbers = new ArrayDeque<>();
    private int numbers;
    private int looksSent;
@@ -107,6 +106,8 @@ final class NearGpu {
    /** Chunks whose sections the game has ready, looked at in turns. */
    private final boolean[] ready = new boolean[MAP * MAP];
    private int turn;
+   private double cameraX;
+   private double cameraZ;
    /** Where the map says that the game draws its own. */
    private final it.unimi.dsi.fastutil.ints.IntArrayList games = new it.unimi.dsi.fastutil.ints.IntArrayList();
    private IntBuffer counts = MemoryUtil.memAllocInt(1 << 13);
@@ -122,7 +123,7 @@ final class NearGpu {
       this.world = world;
       this.near = world.near;
       this.looks = world.looks;
-      this.free.put(0, this.room);
+      this.pieces.give(0, this.room);
       this.faceBuffer = buffer(GL15C.glGenBuffers(), this.room * 8L);
       buffer(this.sectionBuffer, 65_536 * 16L);
       buffer(this.lookBuffer, 65_536L * BlockLooks.PARTS * 4);
@@ -175,17 +176,9 @@ final class NearGpu {
          return 0;
       }
 
-      for (Map.Entry<Integer, Integer> piece : this.free.entrySet()) {
-         if (piece.getValue() >= faces) {
-            int at = piece.getKey();
-            int left = piece.getValue() - faces;
-            this.free.remove(at);
-            if (left > 0) {
-               this.free.put(at + faces, left);
-            }
-
-            return at;
-         }
+      int at = this.pieces.take(faces);
+      if (at >= 0) {
+         return at;
       }
 
       // Twice as large, the old one copied over.
@@ -206,23 +199,8 @@ final class NearGpu {
       texture(this.faceTexture, GL30C.GL_RG32UI, larger);
       GL11C.glBindTexture(GL31C.GL_TEXTURE_BUFFER, 0);
       org.lwjgl.opengl.GL13C.glActiveTexture(active);
-      this.release(old, this.room - old);
+      this.pieces.give(old, this.room - old);
       return this.place(faces);
-   }
-
-   private void release(int at, int faces) {
-      if (faces == 0) {
-         return;
-      }
-
-      Map.Entry<Integer, Integer> before = this.free.lowerEntry(at);
-      if (before != null && before.getKey() + before.getValue() == at) {
-         at = before.getKey();
-         faces += before.getValue();
-      }
-
-      Integer after = this.free.remove(at + faces);
-      this.free.put(at, faces + (after == null ? 0 : after));
    }
 
    private void write(int at, long[] faces, int number) {
@@ -343,8 +321,8 @@ final class NearGpu {
    private void drop(Cell cell) {
       for (Section section : cell.sections) {
          int faces = section.from[CellMesh.SIDES];
-         this.release(section.at, faces);
-         this.release(section.water, section.waters);
+         this.pieces.give(section.at, faces);
+         this.pieces.give(section.water, section.waters);
          this.freeNumbers.push(section.number);
          this.kept -= faces + section.waters;
       }
@@ -399,6 +377,8 @@ final class NearGpu {
    }
 
    private void map(Surface surface, double cameraX, double cameraZ) {
+      this.cameraX = cameraX;
+      this.cameraZ = cameraZ;
       int middleX = (int)Math.floor(cameraX / 16);
       int middleZ = (int)Math.floor(cameraZ / 16);
       // (Tiles come and go now and then only.)
@@ -446,6 +426,14 @@ final class NearGpu {
             }
          }
       }
+   }
+
+   /** Whether the game shows this chunk itself. */
+   boolean game(int x, int z) {
+      double dx = x * 16 + 8 - this.cameraX;
+      double dz = z * 16 + 8 - this.cameraZ;
+      double most = FarView.game();
+      return this.ready[at(x, z)] && dx * dx + dz * dz < most * most && (this.map[at(x, z)] & BLOCKS) != 0;
    }
 
    /** Whether the game has everything of the chunk that we would show. */

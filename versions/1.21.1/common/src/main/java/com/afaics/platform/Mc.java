@@ -38,7 +38,84 @@ public final class Mc {
    public record Bound(int program, int framebuffer, int array) {
    }
 
+   /** One face of a plant: its four corners in the block, their places in the atlas, which of the biome's colours it takes (-1: none), how much of the light the game gives it, and whether it is darker in corners. */
+   public record Leaf(float[] at, float[] uv, int tint, float shade, boolean corners) {
+   }
+
+   private static float shade(boolean any, Direction to) {
+      return !any || to == Direction.UP ? 1 : to == Direction.DOWN ? 0.5F : to.getAxis() == Direction.Axis.Z ? 0.8F : 0.6F;
+   }
+
    private Mc() {
+   }
+
+   /** The faces the game would draw for this block here. */
+   public static List<Leaf> leaves(BlockState state, BlockPos pos) {
+      var model = Minecraft.getInstance().getBlockRenderer().getBlockModel(state);
+      RandomSource random = RandomSource.create();
+      long seed = state.getSeed(pos);
+      List<Leaf> leaves = new ArrayList<>();
+      for (int d = -1; d < 6; d++) {
+         random.setSeed(seed);
+         for (BakedQuad quad : model.getQuads(state, d < 0 ? null : Direction.from3DDataValue(d), random)) {
+            int[] corners = quad.getVertices();
+            int size = corners.length / 4;
+            float[] at = new float[12];
+            float[] uv = new float[8];
+            for (int c = 0; c < 4; c++) {
+               for (int n = 0; n < 3; n++) {
+                  at[c * 3 + n] = Float.intBitsToFloat(corners[c * size + n]);
+               }
+
+               uv[c * 2] = Float.intBitsToFloat(corners[c * size + 4]);
+               uv[c * 2 + 1] = Float.intBitsToFloat(corners[c * size + 5]);
+            }
+
+            leaves.add(new Leaf(at, uv, quad.getTintIndex(), shade(quad.isShade(), quad.getDirection()), model.useAmbientOcclusion()));
+         }
+      }
+
+      return leaves;
+   }
+
+   /** 0xRRGGBB. */
+   public static int tint(BlockState state, Biome biome, BlockPos pos, int index) {
+      return Minecraft.getInstance().getBlockColors().getColor(state, new Place(biome), pos, index);
+   }
+
+   /** As the game draws it there. */
+   public static int tint(BlockState state, net.minecraft.client.multiplayer.ClientLevel level, BlockPos pos, int index) {
+      return Minecraft.getInstance().getBlockColors().getColor(state, level, pos, index);
+   }
+
+   public static net.minecraft.world.phys.Vec3 offset(BlockState state, BlockPos pos) {
+      return state.getOffset(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, pos);
+   }
+
+   /** Runs it with the game's program and state for leaves and grass (or the pack's), seen by this view. */
+   public static void cutout(org.joml.Matrix4fc view, org.joml.Matrix4fc projection, Runnable draw) {
+      Runnable work = () -> {
+         var type = net.minecraft.client.renderer.RenderType.cutout();
+         type.setupRenderState();
+         var shader = RenderSystem.getShader();
+         shader.setDefaultUniforms(com.mojang.blaze3d.vertex.VertexFormat.Mode.QUADS, new org.joml.Matrix4f(view), new org.joml.Matrix4f(projection), Minecraft.getInstance().getWindow());
+         if (shader.CHUNK_OFFSET != null) {
+            shader.CHUNK_OFFSET.set(0.0F, 0.0F, 0.0F);
+         }
+
+         shader.apply();
+         try {
+            draw.run();
+         } finally {
+            shader.clear();
+            type.clearRenderState();
+         }
+      };
+      if (com.afaics.Afaics.iris()) {
+         com.afaics.iris.IrisLink.cutout(work);
+      } else {
+         work.run();
+      }
    }
 
    public static ResourceKey<Biome> biome(String name) {
@@ -190,7 +267,7 @@ public final class Mc {
    private record Place(Biome biome) implements BlockAndTintGetter {
       @Override
       public int getBlockTint(BlockPos pos, ColorResolver resolver) {
-         return resolver.getColor(this.biome, 0, 0);
+         return resolver.getColor(this.biome, pos.getX(), pos.getZ());
       }
 
       @Override

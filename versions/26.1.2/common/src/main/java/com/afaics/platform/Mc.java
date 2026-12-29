@@ -52,7 +52,98 @@ public final class Mc {
       boolean scissor, int colours, int[] viewport) {
    }
 
+   /** One face of a plant: its four corners in the block, their places in the atlas, which of the biome's colours it takes (-1: none), how much of the light the game gives it, and whether it is darker in corners. */
+   public record Leaf(float[] at, float[] uv, int tint, float shade, boolean corners) {
+   }
+
+   private static float shade(boolean any, Direction to) {
+      return !any || to == Direction.UP ? 1 : to == Direction.DOWN ? 0.5F : to.getAxis() == Direction.Axis.Z ? 0.8F : 0.6F;
+   }
+
+   /** Four corners in one place: draws nothing, but the game sets everything up for it. */
+   private static com.mojang.blaze3d.buffers.GpuBuffer nothing;
+
    private Mc() {
+   }
+
+   /** The faces the game would draw for this block here. */
+   public static List<Leaf> leaves(BlockState state, BlockPos pos) {
+      List<BlockStateModelPart> parts = new ArrayList<>();
+      model(state).collectParts(RandomSource.create(state.getSeed(pos)), parts);
+      List<Leaf> leaves = new ArrayList<>();
+      for (BlockStateModelPart part : parts) {
+         for (int d = -1; d < 6; d++) {
+            for (BakedQuad quad : part.getQuads(d < 0 ? null : Direction.from3DDataValue(d))) {
+               float[] at = new float[12];
+               float[] uv = new float[8];
+               for (int c = 0; c < 4; c++) {
+                  at[c * 3] = quad.position(c).x();
+                  at[c * 3 + 1] = quad.position(c).y();
+                  at[c * 3 + 2] = quad.position(c).z();
+                  uv[c * 2] = net.minecraft.client.model.geom.builders.UVPair.unpackU(quad.packedUV(c));
+                  uv[c * 2 + 1] = net.minecraft.client.model.geom.builders.UVPair.unpackV(quad.packedUV(c));
+               }
+
+               leaves.add(new Leaf(at, uv, quad.materialInfo().isTinted() ? quad.materialInfo().tintIndex() : -1, shade(quad.materialInfo().shade(), quad.direction()), part.useAmbientOcclusion()));
+            }
+         }
+      }
+
+      return leaves;
+   }
+
+   /** 0xRRGGBB. */
+   public static int tint(BlockState state, Biome biome, BlockPos pos, int index) {
+      var source = Minecraft.getInstance().getBlockColors().getTintSource(state, index);
+      return source == null ? 0xFFFFFF : source.colorInWorld(state, new Place(biome), pos);
+   }
+
+   /** As the game draws it there. */
+   public static int tint(BlockState state, net.minecraft.client.multiplayer.ClientLevel level, BlockPos pos, int index) {
+      var source = Minecraft.getInstance().getBlockColors().getTintSource(state, index);
+      return source == null ? 0xFFFFFF : source.colorInWorld(state, level, pos);
+   }
+
+   public static net.minecraft.world.phys.Vec3 offset(BlockState state, BlockPos pos) {
+      return state.getOffset(pos);
+   }
+
+   /** Runs it with the game's program and state for leaves and grass (or the pack's), seen by this view. */
+   public static void cutout(org.joml.Matrix4fc view, org.joml.Matrix4fc projection, Runnable draw) {
+      Minecraft game = Minecraft.getInstance();
+      if (nothing == null) {
+         nothing = RenderSystem.getDevice().createBuffer(() -> "afaics nothing", com.mojang.blaze3d.buffers.GpuBuffer.USAGE_VERTEX, 256L);
+      }
+
+      var indices = RenderSystem.getSequentialBuffer(com.mojang.blaze3d.vertex.VertexFormat.Mode.QUADS);
+      var stack = RenderSystem.getModelViewStack();
+      stack.pushMatrix().set(view);
+      var transforms = RenderSystem.getDynamicUniforms().writeTransform(view, new org.joml.Vector4f(1), new org.joml.Vector3f(), new org.joml.Matrix4f());
+      Runnable work = () -> {
+         var target = game.getMainRenderTarget();
+         try (var pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "far grass", target.getColorTextureView(), java.util.OptionalInt.empty(), target.getDepthTextureView(),
+            java.util.OptionalDouble.empty())) {
+            RenderSystem.bindDefaultUniforms(pass);
+            pass.setPipeline(net.minecraft.client.renderer.RenderPipelines.CUTOUT_BLOCK);
+            pass.setUniform("DynamicTransforms", transforms);
+            pass.bindTexture("Sampler0", game.getTextureManager().getTexture(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS).getTextureView(),
+               RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST, true));
+            pass.bindTexture("Sampler2", game.gameRenderer.lightmap(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
+            pass.setVertexBuffer(0, nothing);
+            pass.setIndexBuffer(indices.getBuffer(6), indices.type());
+            pass.drawIndexed(0, 0, 6, 1);
+            draw.run();
+         }
+      };
+      try {
+         if (com.afaics.Afaics.iris()) {
+            com.afaics.iris.IrisLink.cutout(work);
+         } else {
+            work.run();
+         }
+      } finally {
+         stack.popMatrix();
+      }
    }
 
    public static ResourceKey<Biome> biome(String name) {
@@ -264,7 +355,7 @@ public final class Mc {
    private record Place(Biome biome) implements BlockAndTintGetter {
       @Override
       public int getBlockTint(BlockPos pos, ColorResolver resolver) {
-         return resolver.getColor(this.biome, 0, 0);
+         return resolver.getColor(this.biome, pos.getX(), pos.getZ());
       }
 
       @Override

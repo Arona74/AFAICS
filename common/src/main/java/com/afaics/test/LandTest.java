@@ -43,6 +43,10 @@ public final class LandTest {
    private static final boolean ZOOM = System.getProperty("afaics.zoom") != null;
    /** "x,z": only the ground around that place, first as the game draws it, then as we do. */
    private static final String GRASS = System.getProperty("afaics.grass");
+   /** "x,z": the edge of the game's chunks from that place, without and with real grass past it, and what that costs. */
+   private static final String BORDER = System.getProperty("afaics.border");
+   /** From a low sun to a high one. */
+   private static final long[] GRASS_TIMES = {1200, 4000, 7500};
    private static final double HIGH = 400;
    private static final float[] TURNS = {45, 135, 225, 315};
    private static final int STEPS = 40;
@@ -52,6 +56,8 @@ public final class LandTest {
    private static int pack;
    private static int count;
    private static int shown = -1;
+   /** Which frame is being timed at the border. */
+   private static int timed = -1;
    private static int changedY;
    private static Screen answered;
    private static volatile long asked;
@@ -135,6 +141,11 @@ public final class LandTest {
             player.setGameMode(GameType.CREATIVE);
             player.getAbilities().flying = true;
             player.onUpdateAbilities();
+            if (BORDER != null) {
+               x = Integer.parseInt(BORDER.split(",")[0]) + 0.5;
+               z = Integer.parseInt(BORDER.split(",")[1]) + 0.5;
+            }
+
             if (GRASS != null) {
                x = Integer.parseInt(GRASS.split(",")[0]) + 0.5;
                z = Integer.parseInt(GRASS.split(",")[1]) + 0.5;
@@ -194,6 +205,9 @@ public final class LandTest {
       if (stage == 6 && count < TIMED) {
          stamp(count * 2);
          CPU[count] = System.nanoTime();
+      } else if (stage == 17 && timed >= 0) {
+         stamp(timed * 2);
+         CPU[timed] = System.nanoTime();
       }
    }
 
@@ -239,7 +253,7 @@ public final class LandTest {
             }
 
             FarRender.list(game.gameDirectory.toPath().resolve("afaics-test").resolve("looks.txt"));
-            next(GRASS != null ? 16 : ZOOM ? 15 : 3);
+            next(BORDER != null ? 17 : GRASS != null ? 16 : ZOOM ? 15 : 3);
          }
       } else if (stage == 3) {
          if (pack == PACKS.length) {
@@ -318,6 +332,8 @@ public final class LandTest {
          since = System.nanoTime();
       } else if (stage == 16) {
          grass(game);
+      } else if (stage == 17) {
+         border(game);
       } else if (stage == 14) {
          // The same places as blocks and as the surface, in four directions.
          if (count > 0 && seconds() > 1.2) {
@@ -401,16 +417,19 @@ public final class LandTest {
       server.execute(() -> TestGame.move(server.getPlayerList().getPlayer(id), to, HIGH, 0.5, yaw, pitch));
    }
 
-   /** Each pack: four directions with the game's own chunks, then the same with ours in their place. */
+   /** Each pack: with the game's own chunks, then with ours in their place: two directions at three times of day. */
    private static void grass(Minecraft game) {
-      int step = count % 8;
-      if (count > 0 && seconds() < (count % 4 == 1 ? 7 : 1.5)) {
+      int all = GRASS_TIMES.length * 2;
+      int step = count % (all * 2);
+      if (count > 0 && seconds() < ((count - 1) % all == 0 ? 7 : (count - 1) % 2 == 0 ? 3 : 1.2)) {
          return;
       }
 
       if (count > 0) {
-         int shot = (count - 1) % 8;
-         shoot(game, "grass" + shot % 4 + (shot < 4 ? "-game" : "-ours"));
+         int shot = (count - 1) % (all * 2);
+         shoot(game, "grass" + shot % all + (shot < all ? "-game" : "-ours"));
+         var sun = com.afaics.render.Shaders.sun;
+         Afaics.LOG.info("TEST grass {} {} {} yaw {} pitch {} sun {} {} {}", PACKS[pack].replaceAll("[^A-Za-z0-9]+", "_"), shot % all, shot < all ? "game" : "ours", yaw, pitch, sun.x, sun.y, sun.z);
          if (step == 0) {
             pack++;
          }
@@ -425,13 +444,118 @@ public final class LandTest {
          use(PACKS[pack]);
       }
 
-      if (step % 4 == 0) {
+      if (step % all == 0) {
          game.options.renderDistance().set(step == 0 ? 16 : 2);
       }
 
+      if (step % 2 == 0) {
+         long time = GRASS_TIMES[step % all / 2];
+         var server = game.getSingleplayerServer();
+         server.execute(() -> TestGame.sky(server, time, false));
+      }
+
+      y = game.level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, (int)x, (int)z) + 70;
+      yaw = TURNS[2 + step % 2];
+      pitch = 35;
+      count++;
+      since = System.nanoTime();
+   }
+
+   /** The colours the game gives plants near by, and those that ours get. */
+   private static void tints(Minecraft game) {
+      java.util.Map<String, int[]> all = new java.util.TreeMap<>();
+      var random = net.minecraft.util.RandomSource.create(1);
+      for (int i = 0; i < 6000; i++) {
+         int px = (int)x + random.nextInt(200) - 100;
+         int pz = (int)z + random.nextInt(200) - 100;
+         int py = game.level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, px, pz);
+         var pos = new net.minecraft.core.BlockPos.MutableBlockPos(px, py, pz);
+         for (int d = 0; d < 4; d++, pos.move(0, -1, 0)) {
+            var state = game.level.getBlockState(pos);
+            if (state.isAir() || state.isCollisionShapeFullBlock(game.level, pos)) {
+               continue;
+            }
+
+            var biome = game.level.getBiome(pos);
+            for (var leaf : com.afaics.platform.Mc.leaves(state, pos)) {
+               int real = leaf.tint() < 0 ? 0xFFFFFF : com.afaics.platform.Mc.tint(state, game.level, pos, leaf.tint());
+               int ours = leaf.tint() < 0 ? 0xFFFFFF : com.afaics.platform.Mc.tint(state, biome.value(), pos, leaf.tint());
+               int[] sum = all.computeIfAbsent(state.getBlock() + " " + leaf.tint() + " shade " + leaf.shade() + (leaf.corners() ? " corners " : " ") + biome.unwrapKey().orElseThrow().toString().replaceAll(".*/ ", ""), key -> new int[7]);
+               sum[0]++;
+               for (int c = 0; c < 3; c++) {
+                  sum[1 + c] += real >> 16 - c * 8 & 255;
+                  sum[4 + c] += ours >> 16 - c * 8 & 255;
+               }
+            }
+         }
+      }
+
+      all.entrySet().stream().sorted((a, b) -> b.getValue()[0] - a.getValue()[0]).limit(40).forEach(entry -> {
+         int[] sum = entry.getValue();
+         Afaics.LOG.info("TEST tint {}: {} faces, game {} {} {}, ours {} {} {}", entry.getKey(), sum[0], sum[1] / sum[0], sum[2] / sum[0], sum[3] / sum[0], sum[4] / sum[0], sum[5] / sum[0], sum[6] / sum[0]);
+      });
+   }
+
+   /** Each pack: four views, each without and with the real grass, then the frame's time for both. */
+   private static void border(Minecraft game) {
+      if (count > 8) {
+         int frame = (count - 9) % (TIMED + 30) - 30;
+         if (frame >= 0) {
+            stamp(frame * 2 + 1);
+         }
+
+         count++;
+         if (frame == TIMED - 1) {
+            times();
+            Afaics.LOG.info("TEST {}: that was {} real grass", PACKS[pack], FarRender.grass ? "with" : "without");
+            FarRender.grass = !FarRender.grass;
+         }
+
+         timed = frame + 1 < TIMED ? frame + 1 : -1;
+
+         if (count == 9 + 2 * (TIMED + 30)) {
+            count = 0;
+            timed = -1;
+            pack++;
+         }
+
+         return;
+      }
+
+      if (count > 0 && seconds() < (count == 1 ? 7 : count % 2 == 1 ? 3 : 1.5)) {
+         return;
+      }
+
+      if (count > 0) {
+         shoot(game, "border" + (count - 1) / 2 + (count % 2 == 1 ? "-bare" : "-grass"));
+      }
+
+      if (pack == PACKS.length) {
+         done(game);
+         return;
+      }
+
+      if (count == 0) {
+         use(PACKS[pack]);
+         game.options.fov().set(45);
+         if (pack == 0) {
+            tints(game);
+         }
+      }
+
+      if (count == 8) {
+         Afaics.LOG.info("TEST {}: {}", PACKS[pack], FarRender.report());
+         count++;
+         return;
+      }
+
+      long time = count < 4 ? 1500 : 5000;
+      var server = game.getSingleplayerServer();
+      server.execute(() -> TestGame.sky(server, time, false));
+      FarRender.grass = count % 2 == 1;
       y = game.level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, (int)x, (int)z) + 45;
-      yaw = TURNS[step % 4];
-      pitch = 20;
+      yaw = TURNS[2 + count / 2 % 2];
+      pitch = 12;
       count++;
       since = System.nanoTime();
    }

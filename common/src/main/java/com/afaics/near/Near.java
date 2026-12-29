@@ -162,6 +162,12 @@ public final class Near {
       this.taken.add(new Taken(x, z, filler, System.nanoTime()));
    }
 
+   /** What is known of this chunk, for a {@link Packed.View}: another array once it changes; or null. */
+   public byte[] packed(int x, int z) {
+      Chunk chunk = this.chunks.get(key(x, z));
+      return chunk == null ? null : chunk.packed;
+   }
+
    /** Faces to send to the graphics card in place of the cell's old ones, or null. */
    public CellMesh poll() {
       return this.made.poll();

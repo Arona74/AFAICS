@@ -22,6 +22,8 @@ public final class FarRender {
       Matrix4fc afaics$projection();
    }
 
+   /** Tests only: the plants past the game's chunks. */
+   public static boolean grass = true;
    private static final boolean TEST_LAND = "land".equals(System.getProperty("afaics.world"));
    private static final OwnPass OWN = new OwnPass();
    private static DepthTexture depth;
@@ -124,7 +126,7 @@ public final class FarRender {
    /** For the log: triangles in the last picture, tiles still missing. */
    public static String report() {
       FarWorld world = FarWorld.current();
-      return surfaceGpu == null ? "no surface" : (world == null || world.nearGpu == null ? "" : world.nearGpu.report() + "; ") + String.format(java.util.Locale.ROOT, "%,d triangles, %d tiles missing, %d MB of graphics memory", surfaceGpu.triangles(),
+      return surfaceGpu == null ? "no surface" : (world == null || world.nearGpu == null ? "" : world.nearGpu.report() + "; " + (world.meadow == null ? "" : world.meadow.report() + "; ")) + String.format(java.util.Locale.ROOT, "%,d triangles, %d tiles missing, %d MB of graphics memory", surfaceGpu.triangles(),
          missing(), SurfaceGpu.megabytes());
    }
 
@@ -218,6 +220,11 @@ public final class FarRender {
       } finally {
          pass.end();
          Mc.restore(before);
+      }
+
+      Meadow meadow = wet || !grass || world == null ? null : world.meadow();
+      if (meadow != null) {
+         meadow.draw(world.nearGpu, view, game, x, y, z, depth.id);
       }
    }
 
