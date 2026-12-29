@@ -125,7 +125,7 @@ final class PackProgram {
          GL20C.glUniform3f(offset, x, y, z);
       }
 
-      Shaders.input(this.id, projection, x, y, z);
+      Shaders.input(this.id, true, projection, x, y, z);
       this.samplers.update();
       this.uniforms.update();
       this.custom.push(this);

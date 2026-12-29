@@ -39,7 +39,7 @@ public final class Halves {
    private static final int FORGET = END + 3 * TILE;
    private static final long PLAN = 60_000_000L;
    /** Changes with how blocks are joined. */
-   private static final int FORMAT = 4;
+   private static final int FORMAT = 5;
 
    private final Near near;
    private final Names names;

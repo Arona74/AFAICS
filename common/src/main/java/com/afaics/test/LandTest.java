@@ -41,6 +41,8 @@ public final class LandTest {
    private static final String LABEL = System.getProperty("afaics.label", "");
    /** Only pictures as through a spyglass, where the blocks end. */
    private static final boolean ZOOM = System.getProperty("afaics.zoom") != null;
+   /** "x,z": only the ground around that place, first as the game draws it, then as we do. */
+   private static final String GRASS = System.getProperty("afaics.grass");
    private static final double HIGH = 400;
    private static final float[] TURNS = {45, 135, 225, 315};
    private static final int STEPS = 40;
@@ -133,6 +135,11 @@ public final class LandTest {
             player.setGameMode(GameType.CREATIVE);
             player.getAbilities().flying = true;
             player.onUpdateAbilities();
+            if (GRASS != null) {
+               x = Integer.parseInt(GRASS.split(",")[0]) + 0.5;
+               z = Integer.parseInt(GRASS.split(",")[1]) + 0.5;
+            }
+
             TestGame.move(player, x, y, z, yaw, pitch);
          });
          stage = 2;
@@ -232,7 +239,7 @@ public final class LandTest {
             }
 
             FarRender.list(game.gameDirectory.toPath().resolve("afaics-test").resolve("looks.txt"));
-            next(ZOOM ? 15 : 3);
+            next(GRASS != null ? 16 : ZOOM ? 15 : 3);
          }
       } else if (stage == 3) {
          if (pack == PACKS.length) {
@@ -309,6 +316,8 @@ public final class LandTest {
          view(count % 4, HIGH, count % 8 < 4 ? 21 : 12);
          count++;
          since = System.nanoTime();
+      } else if (stage == 16) {
+         grass(game);
       } else if (stage == 14) {
          // The same places as blocks and as the surface, in four directions.
          if (count > 0 && seconds() > 1.2) {
@@ -390,6 +399,41 @@ public final class LandTest {
       var id = game.player.getUUID();
       var server = game.getSingleplayerServer();
       server.execute(() -> TestGame.move(server.getPlayerList().getPlayer(id), to, HIGH, 0.5, yaw, pitch));
+   }
+
+   /** Each pack: four directions with the game's own chunks, then the same with ours in their place. */
+   private static void grass(Minecraft game) {
+      int step = count % 8;
+      if (count > 0 && seconds() < (count % 4 == 1 ? 7 : 1.5)) {
+         return;
+      }
+
+      if (count > 0) {
+         int shot = (count - 1) % 8;
+         shoot(game, "grass" + shot % 4 + (shot < 4 ? "-game" : "-ours"));
+         if (step == 0) {
+            pack++;
+         }
+      }
+
+      if (pack == PACKS.length) {
+         done(game);
+         return;
+      }
+
+      if (step == 0) {
+         use(PACKS[pack]);
+      }
+
+      if (step % 4 == 0) {
+         game.options.renderDistance().set(step == 0 ? 16 : 2);
+      }
+
+      y = game.level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, (int)x, (int)z) + 45;
+      yaw = TURNS[step % 4];
+      pitch = 20;
+      count++;
+      since = System.nanoTime();
    }
 
    private static void done(Minecraft game) {

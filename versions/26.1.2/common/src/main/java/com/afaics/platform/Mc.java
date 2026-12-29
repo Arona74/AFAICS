@@ -41,7 +41,7 @@ import org.lwjgl.system.MemoryStack;
 /** What Minecraft's versions name or do differently: 26.1.2. */
 public final class Mc {
    /** One face of a block's model: its texture, and the colour the biome gives it (-1: none). */
-   public record Face(Direction direction, NativeImage image, int width, int height, int tint) {
+   public record Face(Direction direction, NativeImage image, int width, int height, int tint, float area) {
    }
 
    /**
@@ -217,7 +217,7 @@ public final class Mc {
          for (BakedQuad quad : part.getQuads(side)) {
             BakedQuad.MaterialInfo material = quad.materialInfo();
             var source = material.isTinted() ? Minecraft.getInstance().getBlockColors().getTintSource(state, material.tintIndex()) : null;
-            faces.add(face(quad.direction(), material.sprite(), source == null ? -1 : source.colorInWorld(state, new Place(biome), BlockPos.ZERO)));
+            faces.add(face(quad.direction(), material.sprite(), source == null ? -1 : source.colorInWorld(state, new Place(biome), BlockPos.ZERO), area(quad)));
          }
       }
 
@@ -233,11 +233,16 @@ public final class Mc {
    }
 
    public static Face particle(BlockState state, int tint) {
-      return face(Direction.UP, model(state).particleMaterial().sprite(), tint);
+      return face(Direction.UP, model(state).particleMaterial().sprite(), tint, 1);
    }
 
-   private static Face face(Direction direction, TextureAtlasSprite sprite, int tint) {
-      return new Face(direction, ((SpriteContentsAccessor)(Object)sprite.contents()).afaics$image(), sprite.contents().width(), sprite.contents().height(), tint);
+   /** In blocks: half of its two diagonals' cross product. */
+   private static float area(BakedQuad quad) {
+      return new org.joml.Vector3f(quad.position(2)).sub(quad.position(0)).cross(new org.joml.Vector3f(quad.position(3)).sub(quad.position(1))).length() / 2;
+   }
+
+   private static Face face(Direction direction, TextureAtlasSprite sprite, int tint, float area) {
+      return new Face(direction, ((SpriteContentsAccessor)(Object)sprite.contents()).afaics$image(), sprite.contents().width(), sprite.contents().height(), tint, area);
    }
 
    /** Whether the biome colours any of its faces. */

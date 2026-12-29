@@ -35,6 +35,7 @@ final class Chunk {
 
    private void square(Packed.View view, Looks looks, int square) {
       float[] sums = new float[12];
+      float[] plants = new float[4];
       float dry = 0;
       float floor = 0;
       float level = -Float.MAX_VALUE;
@@ -66,7 +67,18 @@ final class Chunk {
             }
 
             byte kind = looks.kind(block);
-            int look = looks.look(block, view.biome(x, y, z));
+            if (kind == Looks.PLANT) {
+               if (water < 0) {
+                  float[] plant = looks.plant(block, view.biome(x, y, z));
+                  for (int n = 0; n < 4; n++) {
+                     plants[n] += plant[n];
+                  }
+               }
+
+               continue;
+            }
+
+            int look = looks.look(block, view.biome(x, y, z), 0);
             if (kind == Looks.WATER) {
                if (water < 0) {
                   water = look;
@@ -123,8 +135,14 @@ final class Chunk {
       this.cover[square] = wet ? 0 : trees / (float)dries;
       this.crown[square] = wet ? 0 : crowns / dries;
       float all = Math.max(1, colours);
-      this.top[square] = (colours == 0 ? 0x02000000 : material) | Light.stored(sums[0] / all, sums[1] / all, sums[2] / all);
-      this.side[square] = Light.stored(sums[3] / all, sums[4] / all, sums[5] / all);
+      for (int n = 0; n < 6; n++) {
+         sums[n] /= all;
+      }
+
+      Looks.cover(sums, 0, plants, 0, dries);
+      Looks.cover(sums, 3, plants, 0, dries);
+      this.top[square] = (colours == 0 ? 0x02000000 : material) | Looks.hidden(plants, 0, dries) << 28 | Light.stored(sums[0], sums[1], sums[2]);
+      this.side[square] = Light.stored(sums[3], sums[4], sums[5]);
       this.leaf[square] = trees == 0 ? 0 : 1 << 24 | Light.stored(sums[9] / trees, sums[10] / trees, sums[11] / trees);
       float waters = Math.max(1, wets);
       this.wet[square] = 190 << 24 | Light.stored(sums[6] / waters, sums[7] / waters, sums[8] / waters);

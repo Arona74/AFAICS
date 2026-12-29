@@ -31,7 +31,7 @@ import org.lwjgl.opengl.GL30C;
 /** What Minecraft's versions name or do differently: 1.21.1. */
 public final class Mc {
    /** One face of a block's model: its texture, and the colour the biome gives it (-1: none). */
-   public record Face(Direction direction, NativeImage image, int width, int height, int tint) {
+   public record Face(Direction direction, NativeImage image, int width, int height, int tint, float area) {
    }
 
    /** What was bound before we drew. */
@@ -141,7 +141,7 @@ public final class Mc {
       Minecraft game = Minecraft.getInstance();
       List<Face> faces = new ArrayList<>();
       for (BakedQuad quad : game.getBlockRenderer().getBlockModel(state).getQuads(state, side, RandomSource.create(42L))) {
-         faces.add(face(quad.getDirection(), quad.getSprite(), quad.isTinted() ? game.getBlockColors().getColor(state, new Place(biome), BlockPos.ZERO, quad.getTintIndex()) : -1));
+         faces.add(face(quad.getDirection(), quad.getSprite(), quad.isTinted() ? game.getBlockColors().getColor(state, new Place(biome), BlockPos.ZERO, quad.getTintIndex()) : -1, area(quad)));
       }
 
       return faces;
@@ -152,11 +152,24 @@ public final class Mc {
    }
 
    public static Face particle(BlockState state, int tint) {
-      return face(Direction.UP, Minecraft.getInstance().getBlockRenderer().getBlockModel(state).getParticleIcon(), tint);
+      return face(Direction.UP, Minecraft.getInstance().getBlockRenderer().getBlockModel(state).getParticleIcon(), tint, 1);
    }
 
-   private static Face face(Direction direction, TextureAtlasSprite sprite, int tint) {
-      return new Face(direction, ((SpriteContentsAccessor)(Object)sprite.contents()).afaics$image(), sprite.contents().width(), sprite.contents().height(), tint);
+   /** In blocks: half of its two diagonals' cross product. */
+   private static float area(BakedQuad quad) {
+      int[] corners = quad.getVertices();
+      int size = corners.length / 4;
+      float[] d = new float[6];
+      for (int c = 0; c < 6; c++) {
+         int from = c < 3 ? 0 : 1;
+         d[c] = Float.intBitsToFloat(corners[(from + 2) * size + c % 3]) - Float.intBitsToFloat(corners[from * size + c % 3]);
+      }
+
+      return new org.joml.Vector3f(d[0], d[1], d[2]).cross(d[3], d[4], d[5]).length() / 2;
+   }
+
+   private static Face face(Direction direction, TextureAtlasSprite sprite, int tint, float area) {
+      return new Face(direction, ((SpriteContentsAccessor)(Object)sprite.contents()).afaics$image(), sprite.contents().width(), sprite.contents().height(), tint, area);
    }
 
    /** Whether the biome colours any of its faces. */

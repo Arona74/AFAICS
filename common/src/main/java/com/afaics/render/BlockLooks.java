@@ -7,6 +7,7 @@ import com.afaics.near.Names;
 import com.afaics.platform.Mc;
 import com.afaics.surface.Light;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
@@ -30,7 +31,11 @@ final class BlockLooks implements Looks {
    private static final int TINTED = 1 << 9;
    private static final int LOG = 1 << 10;
 
-   private record Pair(int state, int biome) {
+   private record Pair(int state, int biome, int plants) {
+   }
+
+   /** What the graphics card gets of a look. */
+   private record Same(int top, int side, int height) {
    }
 
    /** Per thread: the last looks asked for. */
@@ -46,12 +51,14 @@ final class BlockLooks implements Looks {
    private final Names names;
    private final Colours colours;
    private final Map<Pair, Integer> numbers = new ConcurrentHashMap<>();
-   private final ThreadLocal<Recent> recent = ThreadLocal.withInitial(Recent::new);
+   private volatile ThreadLocal<Recent> recent = ThreadLocal.withInitial(Recent::new);
    /** By a block's number: its kind, height (from bit 16), and the marks above. */
    private volatile int[] shapes = new int[1024];
    private volatile int[] looks = new int[1024 * PARTS];
    private Pair[] pairs = new Pair[1024];
    private volatile int count;
+   /** Ground under plants comes in thousands of mixtures: those that look the same share a number. */
+   private final Map<Same, Integer> covered = new HashMap<>();
 
    BlockLooks(Names names, Colours colours) {
       this.names = names;
@@ -70,8 +77,28 @@ final class BlockLooks implements Looks {
       }
 
       int shape = KNOWN | of(this.names.state(state));
+      shape = (shape & 255) == NOTHING ? KNOWN | this.plant(this.names.state(state)) : shape;
       this.shapes[state] = shape;
       return shape;
+   }
+
+   /** What nobody bumps into: a plant by how much its model shows. */
+   private int plant(BlockState state) {
+      if (state.isAir() || state.getLightEmission() > 0) {
+         return NOTHING;
+      }
+
+      try {
+         float area = this.colours.plant(state, this.names.biome(0).value())[3];
+         return area < 0.05F ? NOTHING : PLANT | (Mc.tinted(state) ? TINTED : 0);
+      } catch (RuntimeException needsAWorld) {
+         return NOTHING;
+      }
+   }
+
+   @Override
+   public float[] plant(int state, int biome) {
+      return this.colours.plant(this.names.state(state), this.names.biome((this.shape(state) & TINTED) == 0 ? 0 : biome).value());
    }
 
    private static int of(BlockState state) {
@@ -129,12 +156,12 @@ final class BlockLooks implements Looks {
    }
 
    @Override
-   public int look(int state, int biome) {
+   public int look(int state, int biome, int plants) {
       Recent recent = this.recent.get();
-      long key = (long)state << 32 | biome;
-      int slot = state * 31 + biome & recent.keys.length - 1;
+      long key = (long)state << 40 | (long)biome << 20 | plants;
+      int slot = (state * 31 + biome) * 31 + plants * 7 & recent.keys.length - 1;
       if (recent.keys[slot] != key) {
-         recent.looks[slot] = this.numbers.computeIfAbsent(new Pair(state, (this.shape(state) & TINTED) == 0 ? 0 : biome), this::add);
+         recent.looks[slot] = this.numbers.computeIfAbsent(new Pair(state, (this.shape(state) & TINTED) == 0 ? 0 : biome, plants), this::add);
          recent.keys[slot] = key;
       }
 
@@ -143,8 +170,18 @@ final class BlockLooks implements Looks {
 
    private synchronized int add(Pair pair) {
       int number = this.count;
+      Same same = pair.plants == 0 ? null : this.colours(pair);
+      Integer shared = same == null ? null : this.covered.get(same);
+      if (shared != null) {
+         return shared;
+      }
+
       if (number == MOST) {
          return 0;
+      }
+
+      if (same != null) {
+         this.covered.put(same, number);
       }
 
       if (number == this.pairs.length) {
@@ -162,23 +199,55 @@ final class BlockLooks implements Looks {
       return number;
    }
 
-   private void paint(int number) {
-      Pair pair = this.pairs[number];
+   private Same colours(Pair pair) {
       BlockState state = this.names.state(pair.state);
       Biome biome = this.names.biome(pair.biome).value();
       float[] top = this.colours.look(state, biome, false);
       float[] side = this.colours.look(state, biome, true);
-      int[] looks = this.looks;
-      looks[number * PARTS] = Colours.material(state) << 24 | Light.stored(top[0], top[1], top[2]);
-      looks[number * PARTS + 1] = (this.log(pair.state) ? 2 << 24 : this.tree(pair.state) ? 1 << 24 : 0) | Light.stored(side[0], side[1], side[2]);
-      looks[number * PARTS + 2] = this.shape(pair.state) >> 16 & 255;
+      if (pair.plants != 0) {
+         top = top.clone();
+         side = side.clone();
+         Looks.cover(top, pair.plants);
+         Looks.cover(side, pair.plants);
+      }
+
+      return new Same((pair.plants >> 15) << 28 | Colours.material(state) << 24 | stored(top, pair.plants),
+         (this.log(pair.state) ? 2 << 24 : this.tree(pair.state) ? 1 << 24 : 0) | stored(side, pair.plants), this.shape(pair.state) >> 16 & 255);
    }
 
-   /** The textures changed. */
-   synchronized void repaint() {
-      for (int i = 0; i < this.count; i++) {
-         this.paint(i);
+   /** Under plants in steps of 8, as fine as the plants' own colour. */
+   private static int stored(float[] light, int plants) {
+      int colour = Light.stored(light[0], light[1], light[2]);
+      return plants == 0 ? colour : colour & 0xF8F8F8 | 0x040404;
+   }
+
+   private Same paint(int number) {
+      Same same = this.colours(this.pairs[number]);
+      int[] looks = this.looks;
+      looks[number * PARTS] = same.top;
+      looks[number * PARTS + 1] = same.side;
+      looks[number * PARTS + 2] = same.height;
+      return same;
+   }
+
+   /** The textures changed; every face is made again after this. */
+   void repaint() {
+      Pair[] pairs;
+      synchronized (this) {
+         this.covered.clear();
+         for (int i = 0; i < this.count; i++) {
+            Same same = this.paint(i);
+            if (this.pairs[i].plants != 0) {
+               this.covered.putIfAbsent(same, i);
+            }
+         }
+
+         pairs = this.pairs;
       }
+
+      // Those that shared a number may differ now. (Not under the lock: add() is called from inside this map.)
+      this.numbers.entrySet().removeIf(entry -> entry.getValue() < pairs.length && pairs[entry.getValue()] != null && !pairs[entry.getValue()].equals(entry.getKey()));
+      this.recent = ThreadLocal.withInitial(Recent::new);
    }
 
    /** Development only: every block met, with its height and colours. */

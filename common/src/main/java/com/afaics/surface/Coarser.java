@@ -21,10 +21,12 @@ final class Coarser {
       tile.exact = true;
       Map<GroundKind, Float> ground = new IdentityHashMap<>();
       Map<GroundKind, Float> crowns = new IdentityHashMap<>();
+      Map<GroundKind, Float> plants = new IdentityHashMap<>();
       for (int j = 0; j < CELLS; j++) {
          for (int i = 0; i < CELLS; i++) {
             ground.clear();
             crowns.clear();
+            plants.clear();
             float cover = 0;
             float raise = 0;
             for (int n = 0; n < 9; n++) {
@@ -41,13 +43,29 @@ final class Coarser {
                for (int m = p * SurfaceTile.MIX; m < (p + 1) * SurfaceTile.MIX && from.weights()[m] != 0; m++) {
                   GroundKind kind = from.kinds().get(from.mix()[m] & 255);
                   boolean tall = !kind.parts().isEmpty() && kind.parts().getFirst().tall() > 0;
+                  if (!kind.parts().isEmpty() && kind.parts().getFirst().tall() < 0) {
+                     plants.merge(kind, near * (from.weights()[m] & 255) / 255, Float::sum);
+                     continue;
+                  }
+
                   float weight = near * (from.weights()[m] & 255) / 255 * (tall ? from.cover()[p] : 1);
                   (tall ? crowns : ground).merge(kind, weight, Float::sum);
                }
             }
 
-            int left = add(tile, i, j, ground, crowns.isEmpty() ? SurfaceTile.MIX : SurfaceTile.MIX - 1);
+            int left = add(tile, i, j, ground, SurfaceTile.MIX - (crowns.isEmpty() ? 0 : 1) - (plants.isEmpty() ? 0 : 1));
             add(tile, i, j, crowns, left == SurfaceTile.MIX ? 0 : 1);
+            if (!plants.isEmpty()) {
+               // The commonest stands for all of them.
+               GroundKind most = plants.entrySet().stream().max(Map.Entry.comparingByValue()).get().getKey();
+               float all = 0;
+               for (float one : plants.values()) {
+                  all += one;
+               }
+
+               tile.add(i, j, most, Math.min(1, Math.max(0.004F, all)));
+            }
+
             tile.trees(i, j, cover, raise);
             SurfaceTile from = fine[j / (CELLS / 2) * 2 + i / (CELLS / 2)];
             int fi = i * 2 % CELLS;

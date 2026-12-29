@@ -18,6 +18,9 @@ final class Halver {
    /** Per column, what lies thinly on the large block just made, and on how many of its four places. */
    private final int[] caps = new int[256];
    private final int[] thins = new int[256];
+   /** Per column, a plant on the ground hidden in the large block just made, and how many there were. */
+   private final int[] grown = new int[256];
+   private final int[] grownCount = new int[256];
 
    /** chunks: x, then z. */
    byte[] half(Packed.View[] chunks, Packed.Maker maker, Looks looks, Names names, int water) {
@@ -37,6 +40,7 @@ final class Halver {
       }
 
       Arrays.fill(this.caps, 0);
+      Arrays.fill(this.grown, 0);
       for (int i = 0; i < sections * 4096; i++) {
          this.block(chunks, looks, names, i, first * 32);
       }
@@ -86,6 +90,8 @@ final class Halver {
       int light = 0;
       int cap = 0;
       int thin = 0;
+      int plant = 0;
+      int plants = 0;
       for (int n = 7; n >= 0; n--) {
          int by = y + (n >> 2);
          int px = bx + (n & 1);
@@ -98,6 +104,12 @@ final class Halver {
 
          light = Math.max(light, chunk.light(px, by, pz));
          byte kind = block == Names.AIR ? Looks.NOTHING : looks.kind(block);
+         if (kind == Looks.PLANT) {
+            plant = block;
+            plants++;
+            continue;
+         }
+
          if (kind == Looks.NOTHING || kind == Looks.WATER) {
             continue;
          }
@@ -130,11 +142,18 @@ final class Halver {
       int below = this.caps[column];
       int places = thin + (below == 0 ? 0 : this.thins[column]);
       this.caps[column] = 0;
+      int under = this.grown[column];
+      plants += under == 0 ? 0 : this.grownCount[column];
+      plant = plant == 0 ? under : plant;
+      this.grown[column] = solid ? plant : 0;
+      this.grownCount[column] = plants;
       if (!solid) {
          // Snow and other thin covers lie on the large block under them.
          int cover = places < 3 ? 0 : cap != 0 ? cap : below;
          boolean lies = cover != 0 && (i < 256 || this.blocks[i - 256] != Names.AIR && looks.kind(this.blocks[i - 256]) != Looks.PARTIAL);
-         this.blocks[i] = lies ? thin(cover, names) : Names.AIR;
+         // (One large plant for four small ones, by chance where there are fewer.)
+         boolean grows = plants > 0 && (i * 0x9E3779B1 >>> 16 & 3) < plants;
+         this.blocks[i] = lies ? thin(cover, names) : grows ? plant : Names.AIR;
          this.light[i] = (byte)light;
          return;
       }

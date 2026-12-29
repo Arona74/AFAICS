@@ -3,6 +3,7 @@ package com.afaics.near;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 
 /** Finds the faces of a square of land that can be seen and joins those that look the same. One per thread. */
 final class Mesher {
@@ -23,6 +24,15 @@ final class Mesher {
    private long[] faces = new long[1 << 14];
    private int count;
    private int bottom;
+   /** Per level and square of 4 x 4 columns: the plants there ({@link Looks#plant}), how many columns end there, what both come to (-1: not asked). */
+   private static final int SQUARES = CELL / 4;
+   private float[] grown = new float[0];
+   private int[] ends = new int[0];
+   private int[] plants = new int[0];
+   private int levels;
+   /** Per kind of block: how often it is the ground here, and how often a plant stands on it. */
+   private final Int2IntOpenHashMap grounds = new Int2IntOpenHashMap();
+   private final Int2IntOpenHashMap planted = new Int2IntOpenHashMap();
    private boolean half;
 
    /**
@@ -60,6 +70,7 @@ final class Mesher {
          int first = Math.floorDiv(low, CELL);
          int last = Math.floorDiv(high - 1, CELL);
          this.read(views, first * CELL - 1, (last + 1) * CELL + 1, looks);
+         this.grow(looks);
          for (int y = first; y <= last; y++) {
             this.section(sections, y, looks, lows, highs);
          }
@@ -70,6 +81,7 @@ final class Mesher {
 
    private void read(Packed.View[] views, int from, int to, Looks looks) {
       this.bottom = from;
+      this.levels = to - from;
       int size = (to - from) * LAYER;
       if (this.blocks.length < size) {
          this.blocks = new int[size];
@@ -97,6 +109,89 @@ final class Mesher {
             }
          }
       }
+   }
+
+   /** Takes the plants out of the blocks: they only colour the ground around them. */
+   private void grow(Looks looks) {
+      int squares = SQUARES * SQUARES;
+      if (this.ends.length < this.levels * squares) {
+         this.grown = new float[this.levels * squares * 4];
+         this.ends = new int[this.levels * squares];
+         this.plants = new int[this.levels * squares];
+      }
+
+      Arrays.fill(this.grown, 0, this.levels * squares * 4, 0);
+      Arrays.fill(this.ends, 0, this.levels * squares, 0);
+      Arrays.fill(this.plants, 0, this.levels * squares, -1);
+      this.grounds.clear();
+      this.planted.clear();
+      for (int z = 0; z < WIDE; z++) {
+         for (int x = 0; x < WIDE; x++) {
+            boolean inside = x > 0 && z > 0 && x <= CELL && z <= CELL;
+            int square = inside ? (z - 1 >> 2) * SQUARES + (x - 1 >> 2) : 0;
+            int i = z * WIDE + x;
+            boolean ground = false;
+            for (int y = 0; y < this.levels; y++, i += LAYER) {
+               byte kind = this.kinds[i];
+               boolean plants = kind == Looks.PLANT;
+               if (plants) {
+                  if (inside) {
+                     float[] plant = looks.plant(this.blocks[i], this.biomes[i]);
+                     for (int n = 0; n < 4; n++) {
+                        this.grown[(y * squares + square) * 4 + n] += plant[n];
+                     }
+                  }
+
+                  this.blocks[i] = Names.AIR;
+                  this.kinds[i] = kind = Looks.NOTHING;
+               }
+
+               if (inside && kind == Looks.NOTHING && ground) {
+                  this.ends[(y - 1) * squares + square]++;
+                  this.grounds.addTo(this.blocks[i - LAYER], 1);
+                  if (plants) {
+                     this.planted.addTo(this.blocks[i - LAYER], 1);
+                  }
+               }
+
+               ground = (kind == Looks.FULL || kind == Looks.PARTIAL) && (this.blocks[i] == Names.BURIED || !looks.tree(this.blocks[i]));
+            }
+         }
+      }
+   }
+
+   /** Ground that is mostly bare here, like sand beside a meadow: it does not take the colour of the plants around it. */
+   private boolean bare(int block) {
+      int all = this.grounds.get(block);
+      return all > 0 && this.planted.get(block) * 4 < all;
+   }
+
+   /** The plants on the ground about this high in and around this square, as {@link Looks#look} wants them: in single squares they would look like tiles. */
+   private int plants(int y, int square) {
+      int squares = SQUARES * SQUARES;
+      int at = y * squares + square;
+      if (this.plants[at] < 0) {
+         float[] sum = new float[4];
+         int columns = 0;
+         int sx = square % SQUARES;
+         int sz = square / SQUARES;
+         for (int z = Math.max(0, sz - 1); z <= Math.min(SQUARES - 1, sz + 1); z++) {
+            for (int x = Math.max(0, sx - 1); x <= Math.min(SQUARES - 1, sx + 1); x++) {
+               int other = z * SQUARES + x;
+               int weight = other == square ? 2 : 1;
+               for (int l = Math.max(0, y - 1); l <= Math.min(this.levels - 1, y + 3); l++) {
+                  columns += l <= y + 1 ? this.ends[l * squares + other] * weight : 0;
+                  for (int n = 0; n < 4 && l >= y; n++) {
+                     sum[n] += this.grown[(l * squares + other) * 4 + n] * weight;
+                  }
+               }
+            }
+         }
+
+         this.plants[at] = Looks.plants(sum, 0, columns);
+      }
+
+      return this.plants[at];
    }
 
    private void section(List<CellMesh.Section> into, int sectionY, Looks looks, int[] lows, int[] highs) {
@@ -155,7 +250,7 @@ final class Mesher {
                      light = 11;
                   }
 
-                  look = look < 0 ? looks.look(block, this.biomes[i]) : look;
+                  look = look < 0 ? looks.look(block, this.biomes[i], kind == Looks.WATER || looks.tree(block) || this.bare(block) ? 0 : this.plants(y - this.bottom, (lz >> 2) * SQUARES + (lx >> 2))) : look;
                   int face = LIT | even(light) << 16 | look;
                   int u = d < 2 ? lz : lx;
                   int v = d == 2 || d == 3 ? lz : ly;

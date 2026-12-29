@@ -18,11 +18,11 @@ public final class FineTiles {
    private static final int NONE = 0xFFFF;
    private static final LZ4Factory LZ4 = LZ4Factory.fastestInstance();
 
-   private record Made(int state, int side, int biome, boolean tall) {
+   private record Made(int state, int side, int biome, byte what) {
    }
 
    /** Changes with how they are stored and with what is read from the columns. */
-   private static final int FORMAT = 1;
+   private static final int FORMAT = 2;
    private final Store store;
    private final Names names;
    private final int version;
@@ -53,9 +53,10 @@ public final class FineTiles {
       tile.exact = true;
       int count = in.get() & 255;
       for (int k = 0; k < count; k++) {
-         tile.kinds().add(this.kinds.computeIfAbsent(new Made(in.getInt(), in.getInt(), in.getInt(), in.get() != 0), key -> {
+         tile.kinds().add(this.kinds.computeIfAbsent(new Made(in.getInt(), in.getInt(), in.getInt(), in.get()), key -> {
             GroundKind kind = new GroundKind();
-            kind.parts(List.of(new GroundKind.Part(this.names.state(key.state), this.names.state(key.side), this.names.biome(key.biome), 1, key.tall ? 1 : 0)));
+            kind.parts(List.of(new GroundKind.Part(this.names.state(key.state), this.names.state(key.side), this.names.biome(key.biome), key.what == 2 ? GroundKind.MOST_PLANTS : 1,
+               key.what == 2 ? GroundKind.PLANTS : key.what)));
             return kind;
          }));
       }
@@ -83,7 +84,7 @@ public final class FineTiles {
       out.put((byte)tile.kinds().size());
       for (GroundKind kind : tile.kinds()) {
          GroundKind.Part part = kind.parts().getFirst();
-         out.putInt(this.names.of(part.top())).putInt(this.names.of(part.side())).putInt(this.names.of(part.biome())).put((byte)(part.tall() > 0 ? 1 : 0));
+         out.putInt(this.names.of(part.top())).putInt(this.names.of(part.side())).putInt(this.names.of(part.biome())).put((byte)(part.tall() > 0 ? 1 : part.tall() < 0 ? 2 : 0));
       }
 
       for (float ground : tile.ground) {

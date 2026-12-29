@@ -69,6 +69,8 @@ public final class Near {
    private final Set<Long> touched = ConcurrentHashMap.newKeySet();
    private volatile BlockLand land;
    private volatile Halves halves;
+   /** Changes with what is kept of a chunk. */
+   private static final int FORMAT = 2;
    private volatile int version;
    private volatile boolean opened;
    private volatile double cameraX;
@@ -107,7 +109,7 @@ public final class Near {
    /** What makes the chunks nobody has seen, or null; until this is called none are made. */
    public void open(BlockLand land) {
       this.land = land;
-      this.version = land == null ? 0 : land.version().hashCode();
+      this.version = land == null ? 0 : land.version().hashCode() * 31 + FORMAT;
       this.opened = true;
    }
 
@@ -569,7 +571,7 @@ public final class Near {
       Packed.View view = new Packed.View(chunk.packed);
       for (int y = view.top - 1; y >= view.bottom; y--) {
          int block = view.block(blockX & 15, y, blockZ & 15);
-         if (block != Names.AIR && !this.looks.tree(block)) {
+         if (block != Names.AIR && !this.looks.tree(block) && (block == Names.BURIED || this.looks.kind(block) != Looks.PLANT)) {
             return this.names.biome(view.biome(blockX & 15, y, blockZ & 15)).getRegisteredName();
          }
       }

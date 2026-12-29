@@ -9,6 +9,7 @@
 # MC=26.1.2: that version's game (Fabric; run folder versions/26.1.2/fabric/run) instead of 1.21.1's (NeoForge).
 # RUN=run-conquest: another game folder beside run/, with other mods.
 # DISTANCE=24: the game's own render distance (12).
+# GRASS=300,0: only the ground around that place, as the game draws it and as we do.
 # LIMIT=60: the pictures after that many seconds however much land is missing.
 # Refuses to run beside another game. Stops at the first crash. Only ever stops the game it started itself.
 export JAVA_HOME="${JAVA_HOME_21:-/c/Program Files/Eclipse Adoptium/jdk-21.0.13.9-hotspot}"
@@ -20,7 +21,7 @@ if powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name=
   echo "another game is open: not started"; exit 1
 fi
 rm -f "$L" run-test.log
-./gradlew -Pmc=$MC ${RUN:+-Prun=$RUN} :$MC:$PART:runClient "-Ptest=$1" ${OFF:+-Poff} ${FPS:+-Pfps=$FPS} ${SOFT:+-Psoft=$SOFT} ${SCENES:+-Pscenes=$SCENES} ${WORLD:+-Pworld=$WORLD -Pwidth=2560 -Pheight=1440} ${LABEL:+-Plabel=$LABEL} ${WAIT:+-Pwait=$WAIT} ${LIMIT:+-Plimit=$LIMIT} ${DISTANCE:+-Pdistance=$DISTANCE} ${THREADS:+-Pthreads=$THREADS} ${NEAR:+-Pnear=$NEAR} ${HALVES:+-Phalves=$HALVES} ${ZOOM:+-Pzoom=$ZOOM} ${COMPARE:+-Pcompare=$COMPARE} "-Porg.gradle.java.installations.auto-detect=false" \
+./gradlew -Pmc=$MC ${RUN:+-Prun=$RUN} :$MC:$PART:runClient "-Ptest=$1" ${OFF:+-Poff} ${FPS:+-Pfps=$FPS} ${SOFT:+-Psoft=$SOFT} ${SCENES:+-Pscenes=$SCENES} ${WORLD:+-Pworld=$WORLD -Pwidth=2560 -Pheight=1440} ${LABEL:+-Plabel=$LABEL} ${WAIT:+-Pwait=$WAIT} ${LIMIT:+-Plimit=$LIMIT} ${SHADE:+-Pshade=$SHADE} ${GRASS:+-Pgrass=$GRASS} ${DISTANCE:+-Pdistance=$DISTANCE} ${THREADS:+-Pthreads=$THREADS} ${NEAR:+-Pnear=$NEAR} ${HALVES:+-Phalves=$HALVES} ${ZOOM:+-Pzoom=$ZOOM} ${COMPARE:+-Pcompare=$COMPARE} "-Porg.gradle.java.installations.auto-detect=false" \
   "-Porg.gradle.java.installations.paths=C:\\Program Files\\Eclipse Adoptium\\jdk-21.0.13.9-hotspot,C:\\Program Files\\Eclipse Adoptium\\jdk-25.0.5.8-hotspot" > run-test.log 2>&1 &
 G=$!
 END=$(( $(date +%s) + ${2:-110} ))

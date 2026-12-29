@@ -22,7 +22,8 @@ public final class GroundKind {
     * @param top the block on the ground
     * @param side what a slope of it shows: the block itself or the one below
     * @param share its part of the ground; they need not add up to 1. A tree's: how much of the land its crowns cover, to 1
-    * @param tall 0: ground; more: trees, whose crowns stand this many blocks over the ground on average
+    * @param tall {@link #PLANTS}: small plants, share says how many of these blocks stand on a block of ground on average;
+    *    0: ground; more: trees, whose crowns stand this many blocks over the ground on average
     */
    public record Part(BlockState top, BlockState side, Holder<Biome> biome, float share, float tall) {
       public Part(BlockState top, BlockState side, Holder<Biome> biome, float share) {
@@ -30,6 +31,10 @@ public final class GroundKind {
       }
    }
 
+   /** {@link Part#tall} of grass, flowers and other small plants on the ground. */
+   public static final float PLANTS = -1;
+   /** The share of a kind that is only small plants, given to a tile with weights: 1 is this many blocks of them on each block of ground. */
+   public static final float MOST_PLANTS = 2;
    private volatile List<Part> parts = List.of();
 
    public List<Part> parts() {

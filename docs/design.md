@@ -247,7 +247,7 @@ No real land: a coloured plane 60,000 blocks wide with some smooth hills, and a 
 
 - No dither where blocks meet the surface. Between 640 and 880 blocks the blocks sink into the surface's height and take its colour, in the vertex shader, so it works with every pack.
 - Near by, the surface takes its heights and colours from the real chunks, so both agree where they meet.
-- Only blocks that light from the sky reaches, or that touch open water, are kept. Dark caves are one filled block. Plants are left out.
+- Only blocks that light from the sky reaches, or that touch open water, are kept. Dark caves are one filled block. Small plants are not drawn; since 29 December 2026 they colour the ground they stand on (step 5, Conquest).
 - One size of block, not two: at 880 blocks one block is still about a pixel.
 - Hidden sections are not skipped on the graphics card: sides facing away and sections out of view are, and that was enough.
 - Everything is OpenGL 3.2 without extensions.
@@ -335,7 +335,21 @@ More flicker than in step 3: trees and rock now show on the surface. (The packs 
 - One thread stays out of the far country there, so that changed blocks do not wait, and some make the near land exact meanwhile.
 - Water takes its colour from the game's own water model: Conquest's textures give it another one than the biome's.
 - Grass standing on Conquest's layers hides the sides of the steps: such sides take most of the top's colour.
-- Small plants (heather, shrubs, tall grass) are not drawn, so hills are a cleaner green than the game's own chunks.
+- Small plants (grass, heather, shrubs) are not drawn, but colour the ground they hide, averaged over squares of 4 x 4 blocks and their neighbours, in the blocks, the large blocks and the surface. Ground that is mostly bare, like a beach beside a meadow, keeps its own colour.
+- With shader packs, grass also shades itself. The ground under it is made darker for that, by one factor for all packs (`-Dafaics.shade`, 0.7), and the sides of steps under grass are lit like flat ground.
+
+Brightness of our meadow divided by that of the game's own chunks, at the same place, in two directions (1 is a perfect match; `GRASS=300,0 ./run-test.sh`):
+
+| Pack | Before | After |
+|---|---|---|
+| None | 1.7 / 2.4 | 1.1 / 1.1 |
+| Helian | 4.2 / 4.9 | 0.9 / 1.2 |
+| Mellow | 4.6 / 5.7 | 0.8 / 1.3 |
+| Bliss | 3.6 / 4.8 | 1.0 / 1.8 |
+| Solas | 3.1 / 4.5 | 1.2 / 1.9 |
+| Photon | 6.8 / 9.3 | 1.4 / 2.4 |
+
+(None, Helian and Photon with the averaging of neighbouring squares, the others just before it.) Ground that ends up looking the same shares one entry in the table of looks: 14,848 instead of 39,007 of at most 65,536 here. **Still open:** Bliss and Photon show the steps of hills as dark lines close up, which the game's grass hides.
 
 ### Step 6: servers
 

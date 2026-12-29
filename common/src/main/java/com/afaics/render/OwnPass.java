@@ -59,7 +59,7 @@ final class OwnPass implements Pass {
       GL20C.glUseProgram(this.program);
       Shaders.matrix(this.program, "view", view);
       Shaders.matrix(this.program, "projection", projection);
-      Shaders.input(this.program, projection, x, y, z);
+      Shaders.input(this.program, false, projection, x, y, z);
       GL20C.glUniform1f(GL20C.glGetUniformLocation(this.program, "day"), 0.15F + 0.85F * Mc.daylight());
       GL20C.glUniform1i(GL20C.glGetUniformLocation(this.program, "water"), water ? 1 : 0);
       Units.bind(Units.GAME_DEPTH, GL11C.GL_TEXTURE_2D, Mc.depth());

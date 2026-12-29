@@ -2,6 +2,7 @@ package com.afaics.render;
 
 import com.afaics.api.GroundKind;
 import com.afaics.api.SurfaceTile;
+import com.afaics.near.Looks;
 import com.afaics.platform.Mc;
 import com.afaics.surface.Light;
 import com.afaics.surface.Tile;
@@ -28,16 +29,18 @@ final class Colours implements Tile.Painter {
    private record Look(BlockState state, Biome biome, boolean side) {
    }
 
-   /** The light of a kind of ground, from above and from the side, and its commonest material; that of its trees, times how much they cover. */
-   private record Paint(float[] top, float[] side, int material, float[] crown, float cover, boolean ground) {
+   /** The light of a kind of ground, from above and from the side, and its commonest material; that of its trees, times how much they cover; its small plants ({@link Looks#plant}). */
+   private record Paint(float[] top, float[] side, int material, float[] crown, float cover, boolean ground, float[] plants) {
    }
 
    private final Map<Look, float[]> looks = new ConcurrentHashMap<>();
+   private final Map<Look, float[]> plants = new ConcurrentHashMap<>();
    private final Map<List<GroundKind.Part>, Paint> paints = new ConcurrentHashMap<>();
 
    /** The textures changed. */
    void forget() {
       this.looks.clear();
+      this.plants.clear();
       this.paints.clear();
    }
 
@@ -48,6 +51,8 @@ final class Colours implements Tile.Painter {
          paints[k] = this.paints.computeIfAbsent(parts.get(k), this::paint);
       }
 
+      float[] plants = new float[4];
+      float[] ground = new float[3];
       int[] liquids = new int[paints.length];
       for (int point = 0; point < colours.length; point++) {
          float side = (tile.steep[point] & 255) / 255.0F;
@@ -61,6 +66,7 @@ final class Colours implements Tile.Painter {
          float leafG = 0;
          float leafB = 0;
          float cover = 0;
+         java.util.Arrays.fill(plants, 0);
          for (int m = point * SurfaceTile.MIX; m < (point + 1) * SurfaceTile.MIX; m++) {
             float weight = tile.weights[m] & 255;
             if (weight == 0) {
@@ -72,6 +78,10 @@ final class Colours implements Tile.Painter {
             leafG += weight * paint.crown[1];
             leafB += weight * paint.crown[2];
             cover += weight * paint.cover;
+            for (int c = 0; c < 4; c++) {
+               plants[c] += weight / 255 * paint.plants[c];
+            }
+
             if (!paint.ground) {
                continue;
             }
@@ -88,7 +98,16 @@ final class Colours implements Tile.Painter {
 
          leaves[point] = cover == 0 ? 0 : 1 << 24 | Light.stored(leafR / cover, leafG / cover, leafB / cover);
 
-         colours[point] = total == 0 ? material << 24 | 0x808080 : material << 24 | Light.stored(r / total, g / total, b / total);
+         if (total == 0) {
+            colours[point] = material << 24 | 0x808080;
+         } else {
+            ground[0] = r / total;
+            ground[1] = g / total;
+            ground[2] = b / total;
+            Looks.cover(ground, 0, plants, 0, 1);
+            colours[point] = Looks.hidden(plants, 0, 1) << 28 | material << 24 | Light.stored(ground[0], ground[1], ground[2]);
+         }
+
          int liquid = tile.liquids[point] & 255;
          if (liquid != 255) {
             if (liquids[liquid] == 0) {
@@ -109,11 +128,21 @@ final class Colours implements Tile.Painter {
       float[] top = new float[3];
       float[] side = new float[3];
       float[] crown = new float[3];
+      float[] plants = new float[4];
       float cover = 0;
       float total = 0;
       float most = 0;
       int material = 2;
       for (GroundKind.Part part : parts) {
+         if (part.tall() < 0) {
+            float[] plant = this.plant(part.top(), part.biome().value());
+            for (int c = 0; c < 4; c++) {
+               plants[c] += plant[c] * part.share();
+            }
+
+            continue;
+         }
+
          float[] above = this.look(part.top(), part.biome().value(), false);
          float[] beside = this.look(part.side(), part.biome().value(), true);
          if (part.tall() > 0) {
@@ -142,12 +171,31 @@ final class Colours implements Tile.Painter {
          side[c] = total == 0 ? 0.2F : side[c] / total;
       }
 
-      return new Paint(top, side, material, crown, cover, total > 0);
+      return new Paint(top, side, material, crown, cover, total > 0, plants);
    }
 
    /** The average light of a block's top or sides, red, green, blue. */
    float[] look(BlockState state, Biome biome, boolean side) {
       return this.looks.computeIfAbsent(new Look(state, biome, side), Colours::average);
+   }
+
+   /** {@link Looks#plant}. */
+   float[] plant(BlockState state, Biome biome) {
+      return this.plants.computeIfAbsent(new Look(state, biome, false), look -> {
+         float[] all = new float[4];
+         for (int d = -1; d < 6; d++) {
+            for (Mc.Face face : Mc.faces(look.state, look.biome, d < 0 ? null : Direction.from3DDataValue(d))) {
+               float[] one = new float[4];
+               int pixels = add(one, face);
+               for (int c = 0; c < 4; c++) {
+                  // (Each blade has two faces.)
+                  all[c] += one[c] / pixels * face.area() / 2;
+               }
+            }
+         }
+
+         return all;
+      });
    }
 
    /** The average light of a block's face, its transparent parts left out. */
@@ -195,8 +243,8 @@ final class Colours implements Tile.Painter {
       return light;
    }
 
-   /** One frame of a texture, added by how solid each pixel is. */
-   private static void add(float[] sum, Mc.Face face) {
+   /** One frame of a texture, added by how solid each pixel is; returns how many pixels were looked at. */
+   private static int add(float[] sum, Mc.Face face) {
       NativeImage image = face.image();
       int tint = face.tint();
       int width = Math.min(image.getWidth(), face.width());
@@ -206,6 +254,7 @@ final class Colours implements Tile.Painter {
       float blue = tint == -1 ? 1 : Light.of(tint);
       // Large textures by every few pixels.
       int step = Math.max(1, width / 32);
+      int pixels = 0;
       for (int y = 0; y < height; y += step) {
          for (int x = 0; x < width; x += step) {
             int abgr = Mc.pixel(image, x, y);
@@ -214,8 +263,11 @@ final class Colours implements Tile.Painter {
             sum[1] += Light.of(abgr >> 8) * green * alpha;
             sum[2] += Light.of(abgr >> 16) * blue * alpha;
             sum[3] += alpha;
+            pixels++;
          }
       }
+
+      return Math.max(1, pixels);
    }
 
    /** Distant Horizons' number for a block, which packs know. */

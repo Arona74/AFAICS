@@ -97,7 +97,12 @@ public final class Packed {
                int block = this.blocks[i];
                byte kind = block == Names.AIR ? Looks.NOTHING : looks.kind(block);
                boolean lit = this.light[i] > 0;
-               if (kind == Looks.NOTHING) {
+               if (kind == Looks.PLANT) {
+                  // (To what is around it, it is air.)
+                  open = lit;
+                  this.blocks[i] = lit ? block : Names.BURIED;
+                  kind = lit ? Looks.NOTHING : Looks.FULL;
+               } else if (kind == Looks.NOTHING) {
                   open = lit;
                   this.blocks[i] = lit ? Names.AIR : Names.BURIED;
                   kind = lit ? Looks.NOTHING : Looks.FULL;
