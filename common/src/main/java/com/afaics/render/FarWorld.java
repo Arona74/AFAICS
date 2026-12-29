@@ -259,6 +259,19 @@ public final class FarWorld {
       return current;
    }
 
+   /** After {@link Settings} were changed, by any page: keeps them, and does what they ask for. */
+   public static void changed() {
+      Settings.State before = Settings.kept();
+      Settings.State now = Settings.State.now();
+      if (now.equals(before)) {
+         return;
+      }
+
+      Settings.save();
+      boolean packs = now.on() != before.on() || now.levels() != before.levels();
+      settings(packs || now.large() != before.large() || now.threads() != before.threads(), packs);
+   }
+
    /** The settings changed. again: the world's far land has to be opened anew for them; packs: they are told of it. */
    public static void settings(boolean again, boolean packs) {
       Afaics.turn();

@@ -10,6 +10,7 @@ import org.joml.Matrix4fc;
 /** How far the far land goes and the projection it is drawn with. */
 public final class FarView {
    private static final float FAR = 80_000.0F;
+   private static final double EARTH = 6_371_000;
    /** Our own haze (packs have theirs); off to measure the land itself. */
    public static boolean haze = true;
 
@@ -47,6 +48,34 @@ public final class FarView {
    /** Blocks around the camera where the game's own chunks are. */
    static float hole() {
       return Math.max(0, game() - 24);
+   }
+
+   // ---- the curve ----
+
+   /** Blocks to where the land begins to bend: past the game's chunks and the real plants, which stay flat. */
+   static float flat() {
+      return game() + Settings.meadow();
+   }
+
+   /** How far it has gone down where the square of the distance is one more than {@link #flat}'s. */
+   static double bend() {
+      return Settings.curve / 100.0 / (2 * EARTH);
+   }
+
+   /** How far the land has gone down this many blocks away. */
+   static double drop(double blocks) {
+      double flat = flat();
+      return Math.max(0, blocks * blocks - flat * flat) * bend();
+   }
+
+   /** The same for the nearest point of a box seen from the camera. */
+   static double least(double x0, double z0, double x1, double z1) {
+      return Settings.curve == 0 ? 0 : drop(Math.hypot(Math.max(Math.max(x0, -x1), 0), Math.max(Math.max(z0, -z1), 0)));
+   }
+
+   /** And for its farthest. */
+   static double most(double x0, double z0, double x1, double z1) {
+      return Settings.curve == 0 ? 0 : drop(Math.hypot(Math.max(Math.abs(x0), Math.abs(x1)), Math.max(Math.abs(z0), Math.abs(z1))));
    }
 
    public static float far() {

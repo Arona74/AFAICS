@@ -153,7 +153,9 @@ final class SurfaceGpu {
          @Override
          public boolean seen(double x0, double low, double z0, double x1, double high, double z1) {
             // (24: lowered under the game's own chunks.)
-            return seen.testAab((float)(x0 - cameraX), (float)(low - 24 - cameraY), (float)(z0 - cameraZ), (float)(x1 - cameraX), (float)(high - cameraY), (float)(z1 - cameraZ));
+            double least = FarView.least(x0 - cameraX, z0 - cameraZ, x1 - cameraX, z1 - cameraZ);
+            double most = FarView.most(x0 - cameraX, z0 - cameraZ, x1 - cameraX, z1 - cameraZ);
+            return seen.testAab((float)(x0 - cameraX), (float)(low - 24 - most - cameraY), (float)(z0 - cameraZ), (float)(x1 - cameraX), (float)(high - least - cameraY), (float)(z1 - cameraZ));
          }
 
          @Override

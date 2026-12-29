@@ -31,4 +31,6 @@ dependencies {
     }
     // Optional at run time, never copied into the jar: Iris (copy its jar into libs/ to build).
     compileOnly rootProject.files("libs/${iris_jar}")
+    // And Sodium, for its settings pages; NeoForge's jar holds the mod's own as another jar.
+    compileOnly minecraft_version == '1.21.1' ? rootProject.zipTree("libs/${sodium_jar}").matching { include 'META-INF/jarjar/*-mod.jar' } : rootProject.files("libs/${sodium_jar}")
 }

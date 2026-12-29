@@ -384,6 +384,9 @@ Without a pack: 1.1 (before the plants 1.7 to 2.4). Photon and Solas are up to 2
 | Beside Neo-Voxy | off, says so in the chat | not run |
 
 - **Settings** (`Settings`, `render/SettingsPage`): `config/afaics.properties`; page in the loader's list of mods (Mod Menu on Fabric) or behind a key without a default. Changes count when the page is closed; most of them open the world's far land anew, which takes about a second once it is all on disk. Shader packs are loaded again when the distance or the switch changes: they read our distance only then.
+- **Sodium's video settings** (`render/SodiumPage`, 30 December 2026): the same settings through Sodium's own interface for other mods (0.8 or later, the same on both versions). Sodium finds the class itself; without Sodium nobody touches it. All pages set `Settings` and then call `FarWorld.changed`, which compares with what was kept.
+- **World curve**: after a vertex has its place, it goes down by the square of its distance (`Shaders.INPUT`, `FarView.drop`), so shader packs bend too. The game's chunks and the ring of real plants stay flat. What is out of view is judged by the bent land. The light's direction is not changed.
+- **Haze** without a pack: wgaccel's formula for Voxy: blue light is lost first, and the air thins with height. It begins where the game's chunks end. 80,000 blocks at first, about as thick as the plain haze before it.
 - **Distance** is the number of levels, 3 to 6 (7,168 to 57,344 blocks). The shader takes the last level from the texture's layers. Without a pack, land that ends nearer than the haze hides it fades into the haze over its last third.
 - **Progress**: a line in the corner once more than 200 tiles have been missing for 3 seconds, until none is.
 - **Messages** in the chat: Voxy or DH installed, a pack without far land, drawing failed.

@@ -72,15 +72,41 @@ public final class SetupTest {
          return;
       }
 
+      if (System.getProperty("afaics.zoom") != null) {
+         // Only how it looks from high above, and Sodium's page.
+         step("high", 14, () -> {
+            if (Afaics.iris()) {
+               Packs.use("none");
+            }
+
+            go(game, Level.OVERWORLD, 0, 700, 0);
+         });
+         looks();
+         if (Afaics.iris()) {
+            step("pack", 10, () -> Packs.use(System.getProperty("afaics.test")));
+            step("pack-curve", 2, () -> look(80_000, 3_000));
+            step("pack-none", 6, () -> {
+               look(80_000, 0);
+               Packs.use("none");
+            });
+         }
+
+         sodium(game);
+         return;
+      }
+
       step("start", 14, () -> go(game, Level.OVERWORLD, 0, 200, 0));
       step("small", 2, () -> GLFW.glfwSetWindowSize(TestGame.window(game), 900, 600));
       step("large", 2, () -> GLFW.glfwSetWindowSize(TestGame.window(game), 1920, 1080));
       step("nether", 6, () -> go(game, Level.NETHER, 0, 80, 0));
       step("end", 8, () -> go(game, Level.END, 0, 120, 0));
       step("back", 8, () -> go(game, Level.OVERWORLD, 0, 200, 0));
+      looks();
       if (Afaics.iris()) {
          String pack = System.getProperty("afaics.test");
          step("pack", 10, () -> Packs.use(pack));
+         step("pack-curve", 2, () -> look(80_000, 3_000));
+         step("pack-flat", 2, () -> look(80_000, 0));
          step("pack-small", 3, () -> GLFW.glfwSetWindowSize(TestGame.window(game), 900, 600));
          step("pack-large", 3, () -> GLFW.glfwSetWindowSize(TestGame.window(game), 1920, 1080));
          step("pack-nether", 7, () -> go(game, Level.NETHER, 0, 80, 0));
@@ -93,6 +119,7 @@ public final class SetupTest {
 
       step("textures", 7, game::reloadResourcePacks);
       step("page", 1.5, () -> game.setScreen(new SettingsPage(null)));
+      sodium(game);
       step("near", 7, () -> {
          game.setScreen(null);
          change(() -> {
@@ -110,6 +137,32 @@ public final class SetupTest {
          TestGame.leave(game);
          open(game);
       });
+   }
+
+   private static void looks() {
+      step("curve", 2, () -> look(80_000, 300));
+      step("curve-strong", 2, () -> look(80_000, 3_000));
+      step("haze", 2, () -> look(24_000, 0));
+      step("haze-none", 2, () -> look(0, 0));
+      step("haze-usual", 1, () -> look(80_000, 0));
+   }
+
+   private static void sodium(Minecraft game) {
+      if (SODIUM) {
+         step("sodium", 2, () -> Sodium.open(game));
+         step("sodium-set", 6, () -> {
+            Sodium.set();
+            game.setScreen(null);
+         });
+         // Back, by Sodium too.
+         step("sodium-back", 4, Sodium::back);
+      }
+   }
+
+   private static void look(int haze, int curve) {
+      Settings.haze = haze;
+      Settings.curve = curve;
+      FarWorld.changed();
    }
 
    private static void change(Runnable change) {
@@ -146,7 +199,7 @@ public final class SetupTest {
          return;
       }
 
-      if (game.screen != null && !(game.screen instanceof SettingsPage)) {
+      if (game.screen != null && !(game.screen instanceof SettingsPage) && !STEPS.get(Math.max(at, 0)).name.equals("sodium")) {
          // (Between two worlds.)
          since = System.nanoTime();
          return;
@@ -222,6 +275,59 @@ public final class SetupTest {
       }
 
       TestGame.press(buttons.get(screen instanceof BackupConfirmScreen ? 1 : 0));
+   }
+
+   private static final boolean SODIUM = sodium();
+
+   private static boolean sodium() {
+      try {
+         Class.forName("net.caffeinemc.mods.sodium.api.config.ConfigEntryPoint", false, SetupTest.class.getClassLoader());
+         return true;
+      } catch (ClassNotFoundException | LinkageError none) {
+         return false;
+      }
+   }
+
+   /** Apart, for Sodium's classes: our page there, and values changed as its Apply button does. */
+   private static final class Sodium {
+      private static net.caffeinemc.mods.sodium.client.config.structure.Config config() {
+         return net.caffeinemc.mods.sodium.client.config.ConfigManager.CONFIG;
+      }
+
+      static void open(Minecraft game) {
+         var screen = net.caffeinemc.mods.sodium.client.gui.VideoSettingsScreen.createScreen(null);
+         game.setScreen(screen);
+         for (var mod : config().getModOptions()) {
+            if (mod.configId().equals("afaics")) {
+               ((net.caffeinemc.mods.sodium.client.gui.VideoSettingsScreen)screen).jumpToPage(mod.pages().get(0));
+            }
+         }
+      }
+
+      @SuppressWarnings("unchecked")
+      private static <T> void value(String name, T value) {
+         ((net.caffeinemc.mods.sodium.client.config.structure.StatefulOption<T>)config().getOption(com.afaics.platform.Mc.id("afaics", name))).modifyValue(value);
+      }
+
+      static void set() {
+         value("distance", 4);
+         value("haze", 6);
+         value("curve", 9);
+         config().applyAllOptions();
+         said();
+      }
+
+      static void back() {
+         value("distance", 6);
+         value("haze", 2);
+         value("curve", 0);
+         config().applyAllOptions();
+         said();
+      }
+
+      private static void said() {
+         Afaics.LOG.info("TEST by Sodium's page: {}, kept {}", Settings.State.now(), Settings.kept());
+      }
    }
 
    /** Apart, for Iris's classes. */

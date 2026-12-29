@@ -509,16 +509,18 @@ final class NearGpu {
             other &= !cell.chunks[c] || (map & (cell.half == 0 ? HALF : BLOCKS)) != 0;
          }
 
+         float least = (float)FarView.least(x, z, x + size, z + size);
+         float most = (float)FarView.most(x, z, x + size, z + size);
          float low = (float)(cell.sections[0].y * (double)size - cameraY);
          float high = (float)((cell.sections[cell.sections.length - 1].y + 1) * (double)size - cameraY);
          if (other || cell.distance > (cell.half == 0 ? Near.END : Shaders.sink(1)) || covered && Math.abs(low) < height && Math.abs(high) < height
-            || !seen.testAab(x, low - 8, z, x + size, high + 8, z + size)) {
+            || !seen.testAab(x, low - most - 8, z, x + size, high - least + 8, z + size)) {
             continue;
          }
 
          for (Section section : cell.sections) {
             float y = (float)(section.y * (double)size - cameraY);
-            if (!seen.testAab(x, y - 8, z, x + size, y + size + 8, z + size)) {
+            if (!seen.testAab(x, y - most - 8, z, x + size, y - least + size + 8, z + size)) {
                continue;
             }
 
@@ -526,7 +528,7 @@ final class NearGpu {
             boolean all = cell.distance + size * 1.5F > (cell.half == 0 ? Math.min(Near.START, Shaders.sink(0)) : Shaders.sink(0));
             int from = -1;
             for (int d = 0; d <= CellMesh.SIDES; d++) {
-               float near = d < 2 ? x : d < 4 ? y : z;
+               float near = d < 2 ? x : d == 2 ? y - least : d == 3 ? y - most : z;
                boolean towards = d < CellMesh.SIDES && (all || ((d & 1) == 0 ? near + size > 0 : near < 0));
                if (towards && from < 0) {
                   from = section.from[d];

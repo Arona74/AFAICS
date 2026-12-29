@@ -56,6 +56,10 @@ public final class Mc {
    public record Leaf(float[] at, float[] uv, int tint, float shade, boolean corners) {
    }
 
+   public static Identifier id(String mod, String name) {
+      return Identifier.fromNamespaceAndPath(mod, name);
+   }
+
    private static float shade(boolean any, Direction to) {
       return !any || to == Direction.UP ? 1 : to == Direction.DOWN ? 0.5F : to.getAxis() == Direction.Axis.Z ? 0.8F : 0.6F;
    }

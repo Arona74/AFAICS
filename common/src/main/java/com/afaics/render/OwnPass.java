@@ -3,6 +3,7 @@ package com.afaics.render;
 import com.afaics.Settings;
 import com.afaics.platform.Mc;
 import com.afaics.surface.Levels;
+import net.minecraft.client.Minecraft;
 import org.joml.Matrix4fc;
 import org.lwjgl.opengl.GL11C;
 import org.lwjgl.opengl.GL20C;
@@ -34,7 +35,7 @@ final class OwnPass implements Pass {
       uniform vec3 fog;
       uniform bool water;
       uniform sampler2D gameDepth;
-      uniform float thick;
+      uniform vec4 air;
       uniform float last;
       out vec4 result;
       void main() {
@@ -42,12 +43,19 @@ final class OwnPass implements Pass {
           if (water && texelFetch(gameDepth, ivec2(gl_FragCoord.xy), 0).r < 1.0) {
               discard;
           }
-          float haze = 1.0 - exp(-length(place) * thick);
+          // The light lost on the way and the sky's scattered into it, blue first; the air thins with height. air: the loss a
+          // block, where it begins, the camera's height over the sea, the height over which the air thins.
+          float rise = place.y / air.w;
+          float thin = exp(-max(air.z, 0.0) / air.w) * (abs(rise) < 0.001 ? 1.0 : (1.0 - exp(-rise)) / rise);
+          vec3 haze = 1.0 - exp(-max(0.0, length(place) - air.y) * min(thin, 1.0) * air.x * vec3(0.6, 0.85, 1.25));
           // Land that ends nearer than the haze hides it ends in the haze all the same.
-          haze = max(haze, smoothstep(0.65, 0.95, length(place.xz) * last));
-          result = vec4(mix(colour.rgb, fog, haze), colour.a);
+          haze = max(haze, vec3(smoothstep(0.65, 0.95, length(place.xz) * last)));
+          // (Water is as solid as the air before it.)
+          result = vec4(mix(colour.rgb, fog, haze), mix(colour.a, 1.0, haze.g));
       }
       """;
+   /** Blocks up to where the air is 2.7 times as thin. */
+   private static final float AIR = 800;
    private int program;
    private int framebuffer;
 
@@ -68,11 +76,26 @@ final class OwnPass implements Pass {
       GL20C.glUniform1f(GL20C.glGetUniformLocation(this.program, "day"), 0.15F + 0.85F * Mc.daylight());
       GL20C.glUniform1i(GL20C.glGetUniformLocation(this.program, "water"), water ? 1 : 0);
       Units.bind(Units.GAME_DEPTH, GL11C.GL_TEXTURE_2D, Mc.depth());
-      GL20C.glUniform1f(GL20C.glGetUniformLocation(this.program, "thick"), FarView.haze ? 1 / 20_000.0F : 0);
+      // 2% of the contrast is left at the distance set, the usual meaning of "visibility".
+      GL20C.glUniform4f(GL20C.glGetUniformLocation(this.program, "air"), FarView.haze && Settings.haze > 0 ? 3.912F / Settings.haze : 0, FarView.flat(),
+         -y - sea(), AIR);
       GL20C.glUniform1f(GL20C.glGetUniformLocation(this.program, "last"), FarView.haze && Settings.levels < Levels.MOST ? 1.0F / FarView.reach() : 0);
       float[] fog = Mc.fogColour();
       GL20C.glUniform3f(GL20C.glGetUniformLocation(this.program, "fog"), fog[0], fog[1], fog[2]);
       return true;
+   }
+
+   private static int sea() {
+      Minecraft game = Minecraft.getInstance();
+      var level = game.level;
+      if (level == null) {
+         return 63;
+      }
+
+      // (The world's own server knows it better: 1.21.1's client always says 63.)
+      var server = game.getSingleplayerServer();
+      var own = server == null ? null : server.getLevel(level.dimension());
+      return own == null ? level.getSeaLevel() : own.getChunkSource().getGenerator().getSeaLevel();
    }
 
    @Override

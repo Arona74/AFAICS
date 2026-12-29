@@ -12,6 +12,9 @@
     ],
     "modmenu": [
       "com.afaics.fabric.AfaicsModMenu"
+    ],
+    "sodium:config_api_user": [
+      "com.afaics.render.SodiumPage"
     ]
   },
   "mixins": [

@@ -16,12 +16,14 @@ It switches itself off when Voxy or Distant Horizons is installed, and says so i
 
 ## Settings
 
-NeoForge: the **Config** button in the list of mods. Fabric: the same in Mod Menu. Or give the key "Far land settings" a key in the game's controls (it has none at first). The first line of the page says how things stand.
+With Sodium 0.8 or later: a page of its own in the game's video settings. Without it, on NeoForge: the **Config** button in the list of mods; on Fabric: the same in Mod Menu. These two are always there. Or give the key "Far land settings" a key in the game's controls (it has none at first). The first line of the page says how things stand.
 
 - **Far land**: on or off, without starting the game again.
 - **Distance**: 7,000, 14,000, 28,000 or 57,000 blocks.
 - **Large blocks**: on or off.
 - **Real grass**: how far beyond the game's chunks small plants are drawn, 0 to 256 blocks.
+- **Haze**: without a shader pack, how far away land melts into the sky, 8,000 to 160,000 blocks, or none. Shader packs draw their own.
+- **World curve**: the far land bends down as on a round planet, 100% (the Earth's) to 10,000%, also with shader packs. Off at first.
 - **Threads**: how many make the land. Automatic is half of the processor's, 8 at most.
 - **Show progress**: a line in the corner of the screen while a lot of the land is missing.
 
@@ -36,6 +38,8 @@ Java 21 and Java 25, and these files in `libs/` (they are not part of this repos
 - `iris-neoforge-1.8.14-beta.1+mc1.21.1.jar`
 - `iris-fabric-1.11.3+mc26.1.2.jar`
 - `modmenu-18.0.0.jar`
+- `sodium-neoforge-0.8.13+mc1.21.1.jar`
+- `sodium-fabric-0.9.1+mc26.1.2.jar`
 
 ```
 ./build.sh

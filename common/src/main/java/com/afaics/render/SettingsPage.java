@@ -17,17 +17,44 @@ public final class SettingsPage extends OptionsSubScreen {
    private static final int WIDTH = 310;
    private final OptionInstance<Boolean> on = yes("afaics.on", Settings.on);
    private final OptionInstance<Integer> distance = new OptionInstance<>("afaics.distance", tip("afaics.distance"),
-      (name, levels) -> Options.genericValueLabel(name, Component.translatable("afaics.blocks", String.format("%,d", Levels.reach(levels) / 1000 * 1000))),
+      (name, levels) -> Options.genericValueLabel(name, distance(levels)),
       new OptionInstance.IntRange(3, Levels.MOST), Settings.levels, value -> { });
    private final OptionInstance<Boolean> large = yes("afaics.large", Settings.large);
-   private final OptionInstance<Integer> grass = steps("afaics.grass", 0, 8, Settings.grass / 32, step -> step == 0 ? Component.translatable("options.off") : Component.translatable("afaics.blocks", step * 32));
-   private final OptionInstance<Integer> threads = steps("afaics.threads", 0, Math.clamp(Runtime.getRuntime().availableProcessors(), 1, 32), Settings.threads,
-      count -> count == 0 ? Component.translatable("afaics.auto") : Component.literal(String.valueOf(count)));
+   private final OptionInstance<Integer> grass = steps("afaics.grass", 0, 8, Settings.grass / 32, SettingsPage::grass);
+   private final OptionInstance<Integer> threads = steps("afaics.threads", 0, mostThreads(), Settings.threads, SettingsPage::threads);
    private final OptionInstance<Boolean> progress = yes("afaics.showProgress", Settings.progress);
+   private final OptionInstance<Integer> haze = steps("afaics.haze", 0, Settings.HAZES.length - 1, Settings.nearest(Settings.HAZES, Settings.haze), SettingsPage::haze);
+   private final OptionInstance<Integer> curve = steps("afaics.curve", 0, Settings.CURVES.length - 1, Settings.nearest(Settings.CURVES, Settings.curve), SettingsPage::curve);
    private StringWidget state;
 
    public SettingsPage(Screen before) {
       super(before, Minecraft.getInstance().options, Component.translatable("afaics.settings"));
+   }
+
+   // ---- how the values are said, here and on Sodium's page ----
+
+   static Component distance(int levels) {
+      return Component.translatable("afaics.blocks", String.format("%,d", Levels.reach(levels) / 1000 * 1000));
+   }
+
+   static Component grass(int step) {
+      return step == 0 ? Component.translatable("options.off") : Component.translatable("afaics.blocks", step * 32);
+   }
+
+   static Component threads(int count) {
+      return count == 0 ? Component.translatable("afaics.auto") : Component.literal(String.valueOf(count));
+   }
+
+   static Component haze(int choice) {
+      return choice == 0 ? Component.translatable("options.off") : Component.translatable("afaics.blocks", String.format("%,d", Settings.HAZES[choice]));
+   }
+
+   static Component curve(int choice) {
+      return choice == 0 ? Component.translatable("options.off") : Component.literal(String.format("%,d%%", Settings.CURVES[choice]));
+   }
+
+   static int mostThreads() {
+      return Math.clamp(Runtime.getRuntime().availableProcessors(), 1, 32);
    }
 
    private static <T> OptionInstance.TooltipSupplier<T> tip(String key) {
@@ -46,7 +73,7 @@ public final class SettingsPage extends OptionsSubScreen {
    protected void addOptions() {
       this.state = new StringWidget(WIDTH, 20, Progress.state(), this.font);
       this.list.addSmall(List.of(this.state));
-      this.list.addSmall(this.on, this.distance, this.large, this.grass, this.threads, this.progress);
+      this.list.addSmall(this.on, this.distance, this.large, this.grass, this.haze, this.curve, this.threads, this.progress);
    }
 
    @Override
@@ -60,20 +87,19 @@ public final class SettingsPage extends OptionsSubScreen {
    @Override
    public void removed() {
       super.removed();
-      boolean packs = Settings.on != this.on.get() || Settings.levels != this.distance.get();
-      boolean again = packs || Settings.large != this.large.get() || Settings.threads != this.threads.get();
-      boolean any = again || Settings.grass != this.grass.get() * 32 || Settings.progress != this.progress.get();
-      if (!any) {
-         return;
-      }
-
       Settings.on = this.on.get();
       Settings.levels = this.distance.get();
       Settings.large = this.large.get();
       Settings.threads = this.threads.get();
       Settings.grass = this.grass.get() * 32;
       Settings.progress = this.progress.get();
-      Settings.save();
-      FarWorld.settings(again, packs);
+      // (A value of the file that is none of the choices stays until another is chosen.)
+      Settings.haze = chosen(Settings.HAZES, this.haze.get(), Settings.haze);
+      Settings.curve = chosen(Settings.CURVES, this.curve.get(), Settings.curve);
+      FarWorld.changed();
+   }
+
+   static int chosen(int[] choices, int choice, int now) {
+      return Settings.nearest(choices, now) == choice ? now : choices[choice];
    }
 }

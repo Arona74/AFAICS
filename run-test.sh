@@ -15,6 +15,7 @@
 # KEEP=false: the far surface is made anew; CHECKED=true: every tile kept is read back and compared; LANDVERSION=2: as if the land's mod had changed.
 # WORLD=setup: one of the game's own worlds (or SAVE=name): windows of other sizes, Nether and End, packs, textures, settings and
 # back in, with any mods there are (RUN=run-bare: none). EXPLORE=true: only flies around, to have chunks saved. REMOTE=true: as on a server;
+# ZOOM=1 with it: only haze and curve from high above, and Sodium's page.
 # SERVER=localhost:25599: joins that one and only looks.
 # LIMIT=60: the pictures after that many seconds however much land is missing.
 # Refuses to run beside another game. Stops at the first crash. Only ever stops the game it started itself.

@@ -57,6 +57,7 @@ public final class Shaders {
       uniform vec2 afaicsSink;
       uniform float afaicsShade;
       uniform vec3 afaicsSun;
+      uniform vec2 afaicsBend;
       vec3 afaicsPlace;
       vec4 afaicsShown;
       vec3 afaicsUp;
@@ -191,7 +192,7 @@ public final class Shaders {
           afaicsShown = colour;
           afaicsUp = normalize(up + vec3(0.0, 1.0e-4, 0.0));
       }
-      void afaicsRead() {
+      void afaicsFlat() {
           if (afaicsKind >= 3) {
               afaicsBlock();
               return;
@@ -260,6 +261,12 @@ public final class Shaders {
           float under = height.g - height.r;
           float y = height.r - (under > 0.0 ? min(under * 2.0, blocks / 4000.0) : 0.0);
           afaicsPlace = vec3(flat_.x, y, flat_.y);
+      }
+      void afaicsRead() {
+          afaicsFlat();
+          // The world's curve: nothing within afaicsBend.x (squared).
+          vec2 way = afaicsPlace.xz + afaicsOffset.xz;
+          afaicsPlace.y -= max(0.0, dot(way, way) - afaicsBend.x) * afaicsBend.y;
       }
       """.replace("SPACING", String.valueOf(Levels.spacing(0))).replace("BLEND", Levels.BLEND + ".0").replace("FINEST", Levels.BLEND_FINEST + ".0")
       .replace("CHANGE", Halves.START + ".0")
@@ -333,6 +340,7 @@ public final class Shaders {
       GL20C.glUniform1f(GL20C.glGetUniformLocation(program, "afaicsHole"), FarView.hole());
       GL20C.glUniform1f(GL20C.glGetUniformLocation(program, "afaicsGame"), FarView.whole());
       GL20C.glUniform2f(GL20C.glGetUniformLocation(program, "afaicsOver"), over[0], over[1]);
+      GL20C.glUniform2f(GL20C.glGetUniformLocation(program, "afaicsBend"), FarView.flat() * FarView.flat(), (float)FarView.bend());
       GL20C.glUniform1f(GL20C.glGetUniformLocation(program, "afaicsShade"), sun != null ? SHADE : 0);
       if (sun != null) {
          Shaders.sun.set(sun);
