@@ -1,6 +1,7 @@
 package com.afaics.net;
 
 import com.afaics.Afaics;
+import com.afaics.Quality;
 import com.afaics.api.BlockTile;
 import com.afaics.api.GroundKind;
 import com.afaics.platform.Keys;
@@ -34,8 +35,8 @@ public final class FarServer {
    private static final long LEARNT = 5_000_000_000L;
    /** Answers waiting to be sent to one player before no more are made. */
    private static final int WAITING = 6;
-   /** Blocks are asked for this far from the player at most. */
-   private static final int NEAR = 4096;
+   /** Blocks are asked for this far past the last ones a player may have at most. */
+   private static final int SPARE = 1024;
    private static volatile FarServer instance;
 
    private record Ask(int number, byte what, int level, int x, int z, long wanted) {
@@ -107,7 +108,7 @@ public final class FarServer {
          ServerSettings all = ServerSettings.load(settings);
          if (all.on()) {
             instance = new FarServer(server, all);
-            Afaics.LOG.info("Far land for players with AFAICS: {} threads, {} KB/s for each player, {} for all", all.crew(), all.player(), all.all());
+            Afaics.LOG.info("Far land for players with AFAICS: {} threads, {} KB/s for each player, {} for all, quality up to {}", all.crew(), all.player(), all.all(), Quality.name(all.quality()));
          }
       }
    }
@@ -177,7 +178,8 @@ public final class FarServer {
       boolean good = land != null && ask.what >= Link.ROUGH && ask.what <= Link.AHEAD && land.can(ask.what) && ask.level >= 0 && ask.level < Levels.MOST && (ask.what == Link.ROUGH || ask.level == 0);
       if (good && ask.what != Link.AHEAD) {
          double size = ask.what == Link.BLOCKS ? BlockTile.SIZE * 16 : Levels.size(ask.level);
-         double reach = ask.what == Link.BLOCKS ? NEAR : size * (Levels.KEPT / 2 + 4);
+         Quality most = Quality.preset(this.settings.quality());
+         double reach = ask.what == Link.BLOCKS ? most.near() + SPARE : size * (most.kept() / 2 + 4);
          good = Math.abs((ask.x + 0.5) * size - session.player.getX()) < reach && Math.abs((ask.z + 0.5) * size - session.player.getZ()) < reach;
       }
 
@@ -421,7 +423,7 @@ public final class FarServer {
          session.greeted = true;
          Link.send(session.player, message(Link.WELCOME, session.number, out -> {
             out.writeInt(Link.VERSION);
-            out.writeInt(land.has());
+            out.writeInt(land.has() | this.settings.quality() << Link.FINEST);
             out.writeUTF(land.version());
          }));
       }

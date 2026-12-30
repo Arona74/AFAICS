@@ -39,8 +39,8 @@ import org.lwjgl.system.MemoryUtil;
  */
 final class NearGpu {
    private static final int CELL = Near.CELL;
-   /** Chunks a side of the map (a power of two). */
-   private static final int MAP = 256;
+   /** Chunks a side of the map (a power of two, from 256 on): room for all blocks. */
+   private final int side;
    private static final byte GAME = 1;
    private static final byte BLOCKS = 2;
    private static final byte SURFACE = 4;
@@ -100,11 +100,11 @@ final class NearGpu {
    private boolean reorder;
    private int orderX = Integer.MIN_VALUE;
    private int orderZ;
-   private final byte[] map = new byte[MAP * MAP];
-   private final byte[] sentMap = new byte[MAP * MAP];
-   private final ByteBuffer mapBuffer = MemoryUtil.memAlloc(MAP * MAP);
+   private final byte[] map;
+   private final byte[] sentMap;
+   private final ByteBuffer mapBuffer;
    /** Chunks whose sections the game has ready, looked at in turns. */
-   private final boolean[] ready = new boolean[MAP * MAP];
+   private final boolean[] ready;
    private int turn;
    private double cameraX;
    private double cameraZ;
@@ -121,6 +121,12 @@ final class NearGpu {
 
    NearGpu(FarWorld world) {
       this.world = world;
+      int most = Math.max(world.quality.near(), world.quality.large()) + KEEP + 2 * CELL;
+      this.side = Math.max(256, Integer.highestOneBit(most * 2 / 16 - 1) * 2);
+      this.map = new byte[this.side * this.side];
+      this.sentMap = new byte[this.map.length];
+      this.ready = new boolean[this.map.length];
+      this.mapBuffer = MemoryUtil.memAlloc(this.map.length);
       this.near = world.near;
       this.looks = world.looks;
       this.pieces.give(0, this.room);
@@ -357,10 +363,10 @@ final class NearGpu {
 
       order.sort(Comparator.comparingDouble(cell -> cell.distance));
       for (Cell cell : order) {
-         if (cell.half == 0 && cell.distance > Near.END + KEEP) {
+         if (cell.half == 0 && cell.distance > this.world.quality.near() + KEEP) {
             this.drop(cell);
             this.near.dropped(cell.x, cell.z);
-         } else if (cell.half == 1 && (cell.distance > Halves.END + KEEP || cell.distance < Halves.START - 6 * KEEP)) {
+         } else if (cell.half == 1 && (cell.distance > this.world.quality.large() + KEEP || cell.distance < this.world.quality.change() - 6 * KEEP)) {
             this.drop(cell);
             this.world.halves.dropped(cell.x, cell.z);
          }
@@ -372,8 +378,8 @@ final class NearGpu {
 
    // ---- the map ----
 
-   private static int at(int chunkX, int chunkZ) {
-      return (chunkZ & MAP - 1) * MAP + (chunkX & MAP - 1);
+   private int at(int chunkX, int chunkZ) {
+      return (chunkZ & this.side - 1) * this.side + (chunkX & this.side - 1);
    }
 
    private void map(Surface surface, double cameraX, double cameraZ) {
@@ -383,8 +389,8 @@ final class NearGpu {
       int middleZ = (int)Math.floor(cameraZ / 16);
       // (Tiles come and go now and then only.)
       this.turn = this.turn + 1 & 7;
-      for (int z = -MAP / 2 + this.turn * 8; z < MAP / 2; z += 64) {
-         for (int x = -MAP / 2; x < MAP / 2; x += 8) {
+      for (int z = -this.side / 2 + this.turn * 8; z < this.side / 2; z += 64) {
+         for (int x = -this.side / 2; x < this.side / 2; x += 8) {
             int cx = (middleX + x) & ~7;
             int cz = (middleZ + z) & ~7;
             boolean there = surface != null && surface.finest(cx * 16, cz * 16);
@@ -474,9 +480,9 @@ final class NearGpu {
       GL11C.glPixelStorei(GL11C.GL_UNPACK_SKIP_PIXELS, 0);
       GL11C.glPixelStorei(GL11C.GL_UNPACK_SKIP_ROWS, 0);
       if (first) {
-         GL11C.glTexImage2D(GL11C.GL_TEXTURE_2D, 0, GL30C.GL_R8UI, MAP, MAP, 0, GL30C.GL_RED_INTEGER, GL11C.GL_UNSIGNED_BYTE, this.mapBuffer);
+         GL11C.glTexImage2D(GL11C.GL_TEXTURE_2D, 0, GL30C.GL_R8UI, this.side, this.side, 0, GL30C.GL_RED_INTEGER, GL11C.GL_UNSIGNED_BYTE, this.mapBuffer);
       } else {
-         GL11C.glTexSubImage2D(GL11C.GL_TEXTURE_2D, 0, 0, 0, MAP, MAP, GL30C.GL_RED_INTEGER, GL11C.GL_UNSIGNED_BYTE, this.mapBuffer);
+         GL11C.glTexSubImage2D(GL11C.GL_TEXTURE_2D, 0, 0, 0, this.side, this.side, GL30C.GL_RED_INTEGER, GL11C.GL_UNSIGNED_BYTE, this.mapBuffer);
       }
    }
 
@@ -489,6 +495,7 @@ final class NearGpu {
       this.faces = 0;
       FrustumIntersection seen = new FrustumIntersection(projection.mul(view, new Matrix4f()), false);
       double height = FarView.whole();
+      com.afaics.Quality quality = this.world.quality;
       List<Section> wet = new ArrayList<>();
       for (Cell cell : this.order) {
          if (cell.sections.length == 0) {
@@ -501,7 +508,7 @@ final class NearGpu {
          boolean covered = cell.half == 0;
          // Small blocks past the change-over, or large ones before it, with the others in their place.
          float middle = (float)Math.sqrt((x + size / 2.0F) * (x + size / 2.0F) + (z + size / 2.0F) * (z + size / 2.0F));
-         boolean other = cell.half == 0 ? middle > Halves.START + 1 : middle < Halves.START - 24;
+         boolean other = cell.half == 0 ? middle > quality.change() + 1 : middle < quality.change() - 24;
          for (int c = 0; c < 4 && (covered || other); c++) {
             int span = 1 << cell.half;
             byte map = this.map[at((cell.x * 2 + (c & 1)) * span, (cell.z * 2 + (c >> 1)) * span)];
@@ -513,7 +520,7 @@ final class NearGpu {
          float most = (float)FarView.most(x, z, x + size, z + size);
          float low = (float)(cell.sections[0].y * (double)size - cameraY);
          float high = (float)((cell.sections[cell.sections.length - 1].y + 1) * (double)size - cameraY);
-         if (other || cell.distance > (cell.half == 0 ? Near.END : Shaders.sink(1)) || covered && Math.abs(low) < height && Math.abs(high) < height
+         if (other || cell.distance > (cell.half == 0 ? quality.near() : Shaders.sink(1)) || covered && Math.abs(low) < height && Math.abs(high) < height
             || !seen.testAab(x, low - most - 8, z, x + size, high - least + 8, z + size)) {
             continue;
          }
@@ -525,7 +532,7 @@ final class NearGpu {
             }
 
             // Only the sides that look towards the camera; those next to each other in one piece. (Far away they bend: all.)
-            boolean all = cell.distance + size * 1.5F > (cell.half == 0 ? Math.min(Near.START, Shaders.sink(0)) : Shaders.sink(0));
+            boolean all = cell.distance + size * 1.5F > (cell.half == 0 ? Math.min(quality.sinks(), Shaders.sink(0)) : Shaders.sink(0));
             int from = -1;
             for (int d = 0; d <= CellMesh.SIDES; d++) {
                float near = d < 2 ? x : d == 2 ? y - least : d == 3 ? y - most : z;

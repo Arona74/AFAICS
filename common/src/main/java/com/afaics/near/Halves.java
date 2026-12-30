@@ -30,17 +30,15 @@ public final class Halves {
    private static final int CHUNK = 32;
    private static final int TILE = SIZE * CHUNK;
    private static final int CELL = Near.CELL * 2;
-   /** Up to here the blocks are the player's own; from here on ours, where there are any. */
-   public static final int START = 800;
-   /** None is drawn further away. */
-   public static final int END = 1660;
-   /** Tiles with nothing further away than this are not needed yet. */
-   private static final int INNER = START - 40;
-   private static final int FORGET = END + 3 * TILE;
    private static final long PLAN = 60_000_000L;
    /** Changes with how blocks are joined. */
    private static final int FORMAT = 5;
 
+   /** None is drawn further away. */
+   private final int end;
+   /** Tiles with nothing further away than this are not needed yet. */
+   private final int inner;
+   private final int forget;
    private final Near near;
    private final Names names;
    private final Looks looks;
@@ -77,7 +75,10 @@ public final class Halves {
    private final LongAdder meshes = new LongAdder();
    private final LongAdder meshNanos = new LongAdder();
 
-   public Halves(Path folder, Near near, Names names, Looks looks, String version) throws IOException {
+   public Halves(Path folder, Near near, Names names, Looks looks, String version, com.afaics.Quality quality) throws IOException {
+      this.end = quality.large();
+      this.inner = quality.change() - 40;
+      this.forget = this.end + 3 * TILE;
       this.store = new Store(folder, names);
       this.near = near;
       this.names = names;
@@ -312,7 +313,7 @@ public final class Halves {
 
          this.planned = now;
          List<long[]> tiles = new ArrayList<>();
-         int reach = END / TILE + 2;
+         int reach = this.end / TILE + 2;
          int middleX = (int)Math.floor(this.cameraX / TILE);
          int middleZ = (int)Math.floor(this.cameraZ / TILE);
          for (int x = middleX - reach; x <= middleX + reach; x++) {
@@ -330,7 +331,7 @@ public final class Halves {
             int x = x(key);
             int z = z(key);
             double distance = this.distance(x, z, CELL, false);
-            if (distance < END && this.distance(x, z, CELL, true) > INNER) {
+            if (distance < this.end && this.distance(x, z, CELL, true) > this.inner) {
                boolean ready = this.ready(x, z);
                waiting += ready ? 1 : 0;
                if (ready && !this.cellsBusy.contains(key)) {
@@ -346,16 +347,16 @@ public final class Halves {
          this.cells = cells;
          this.nextCell = new AtomicInteger();
          this.left = tiles.size() + this.busy.size() + waiting + this.cellsBusy.size() + this.made.size();
-         this.chunks.keySet().removeIf(key -> this.distance(x(key), z(key), CHUNK, false) > FORGET);
-         this.settled.removeIf(key -> this.distance(x(key), z(key), TILE, false) > FORGET - TILE * 2);
-         this.lacking.removeIf(key -> this.distance(x(key), z(key), TILE, false) > FORGET - TILE * 2);
-         this.dirty.removeIf(key -> this.distance(x(key), z(key), CELL, false) > FORGET);
+         this.chunks.keySet().removeIf(key -> this.distance(x(key), z(key), CHUNK, false) > this.forget);
+         this.settled.removeIf(key -> this.distance(x(key), z(key), TILE, false) > this.forget - TILE * 2);
+         this.lacking.removeIf(key -> this.distance(x(key), z(key), TILE, false) > this.forget - TILE * 2);
+         this.dirty.removeIf(key -> this.distance(x(key), z(key), CELL, false) > this.forget);
          return !tiles.isEmpty() || !cells.isEmpty();
       }
    }
 
    private boolean needed(int x, int z) {
-      return this.distance(x, z, TILE, false) < END + CELL && this.distance(x, z, TILE, true) > INNER;
+      return this.distance(x, z, TILE, false) < this.end + CELL && this.distance(x, z, TILE, true) > this.inner;
    }
 
    /** Its own chunks are there, and of those beside it all that need no exact tile. */

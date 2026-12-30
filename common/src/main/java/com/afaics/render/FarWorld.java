@@ -1,6 +1,7 @@
 package com.afaics.render;
 
 import com.afaics.Afaics;
+import com.afaics.Quality;
 import com.afaics.Settings;
 import com.afaics.api.BlockLand;
 import com.afaics.api.FarLand;
@@ -56,6 +57,8 @@ public final class FarWorld {
    private static ServerLevel pendingOwn;
    private static final List<int[]> EARLY = new ArrayList<>();
 
+   /** What the player wants, or less if the server gives less. */
+   volatile Quality quality = Settings.quality();
    final Near near;
    final BlockLooks looks;
    /** The render thread's; made there with the first picture. */
@@ -83,7 +86,7 @@ public final class FarWorld {
       this.folder = folder;
       this.names = names;
       this.looks = new BlockLooks(names, COLOURS);
-      this.near = new Near(folder, names, this.looks);
+      this.near = new Near(folder, names, this.looks, this.quality.near());
       this.taking = new Taking(level, this.near);
       this.crew = new Crew(Settings.crew(), own == null ? 16 : 0, thread -> this.work(own, level, thread), this::end);
    }
@@ -102,6 +105,7 @@ public final class FarWorld {
                this.remote = RemoteLand.open(Keys.name(level.dimension()), level.registryAccess());
                land = this.remote != null && this.remote.surface() ? this.remote : null;
                saved = this.remote == null || land != null ? null : this.remote.blocks();
+               this.quality = this.remote == null ? this.quality : this.remote.within(this.quality, this.quality.levels(Settings.distance));
             } else {
                land = FarLands.open(own);
                saved = land != null ? null : new SavedChunks(own);
@@ -122,15 +126,16 @@ public final class FarWorld {
             }
 
             try {
-               this.halves = land.blocks() == null || !BLOCKS || !Settings.halves() ? null : new Halves(this.folder.resolve("half"), this.near, this.names, this.looks, land.blocks().version());
+               this.halves = land.blocks() == null || !BLOCKS || this.quality.large() == 0 ? null : new Halves(this.folder.resolve("half"), this.near, this.names, this.looks, land.blocks().version(), this.quality);
             } catch (IOException failure) {
                Afaics.LOG.error("The larger blocks cannot be kept on disk: there are none", failure);
+               this.quality = this.quality.withoutLarge();
             }
 
-            this.surface = new Surface(land, this.near, this.halves, this.fine, this.far, COLOURS);
+            this.surface = new Surface(land, this.near, this.halves, this.fine, this.far, COLOURS, this.quality, this.quality.levels(Settings.distance));
          }
 
-         this.near.open(!BLOCKS ? null : land == null ? saved : land.blocks());
+         this.near.open(!BLOCKS ? null : land == null ? saved : land.blocks(), this.quality.near());
          this.opened = true;
          return true;
       }
@@ -290,14 +295,16 @@ public final class FarWorld {
    /** After {@link Settings} were changed, by any page: keeps them, and does what they ask for. */
    public static void changed() {
       Settings.State before = Settings.kept();
+      int reach = Settings.reach(before);
+      Settings.settle();
       Settings.State now = Settings.State.now();
       if (now.equals(before)) {
          return;
       }
 
       Settings.save();
-      boolean packs = now.on() != before.on() || now.levels() != before.levels();
-      settings(packs || now.large() != before.large() || now.threads() != before.threads(), packs);
+      boolean packs = now.on() != before.on() || Settings.reach(now) != reach;
+      settings(packs || now.distance() != before.distance() || now.near() != before.near() || now.large() != before.large() || now.surface() != before.surface() || now.threads() != before.threads(), packs);
    }
 
    /** The settings changed. again: the world's far land has to be opened anew for them; packs: they are told of it. */

@@ -1,7 +1,7 @@
 package com.afaics.render;
 
+import com.afaics.Quality;
 import com.afaics.Settings;
-import com.afaics.surface.Levels;
 import java.util.List;
 import java.util.function.Function;
 import net.minecraft.client.Minecraft;
@@ -17,9 +17,12 @@ public final class SettingsPage extends OptionsSubScreen {
    private static final int WIDTH = 310;
    private final OptionInstance<Boolean> on = yes("afaics.on", Settings.on);
    private final OptionInstance<Integer> distance = new OptionInstance<>("afaics.distance", tip("afaics.distance"),
-      (name, levels) -> Options.genericValueLabel(name, distance(levels)),
-      new OptionInstance.IntRange(3, Levels.MOST), Settings.levels, value -> { });
-   private final OptionInstance<Boolean> large = yes("afaics.large", Settings.large);
+      (name, far) -> Options.genericValueLabel(name, distance(far)),
+      new OptionInstance.IntRange(Settings.NEAREST, Settings.FURTHEST), Settings.distance, value -> { });
+   private final OptionInstance<Integer> quality = steps("afaics.quality", 0, Quality.CUSTOM, Settings.quality, SettingsPage::quality);
+   private final OptionInstance<Integer> near = steps("afaics.near", 0, Quality.NEARS.length - 1, Settings.nearest(Quality.NEARS, Settings.near), SettingsPage::near);
+   private final OptionInstance<Integer> large = steps("afaics.large", 0, Quality.LARGES.length - 1, Settings.nearest(Quality.LARGES, Settings.large), SettingsPage::large);
+   private final OptionInstance<Integer> surface = steps("afaics.surface", 0, 2, Settings.surface, SettingsPage::surface);
    private final OptionInstance<Integer> grass = steps("afaics.grass", 0, 8, Settings.grass / 32, SettingsPage::grass);
    private final OptionInstance<Integer> threads = steps("afaics.threads", 0, mostThreads(), Settings.threads, SettingsPage::threads);
    private final OptionInstance<Boolean> progress = yes("afaics.showProgress", Settings.progress);
@@ -33,8 +36,24 @@ public final class SettingsPage extends OptionsSubScreen {
 
    // ---- how the values are said, here and on Sodium's page ----
 
-   static Component distance(int levels) {
-      return Component.translatable("afaics.blocks", String.format("%,d", Levels.reach(levels) / 1000 * 1000));
+   static Component distance(int far) {
+      return Component.translatable("afaics.blocks", String.format("%,d", Quality.HIGH.blocks(far) / 1000 * 1000));
+   }
+
+   static Component quality(int which) {
+      return Component.translatable("afaics.quality." + Quality.name(which));
+   }
+
+   static Component near(int choice) {
+      return Component.translatable("afaics.blocks", String.format("%,d", Quality.NEARS[choice]));
+   }
+
+   static Component large(int choice) {
+      return choice == 0 ? Component.translatable("options.off") : Component.translatable("afaics.blocks", String.format("%,d", Quality.LARGES[choice]));
+   }
+
+   static Component surface(int choice) {
+      return Component.translatable("afaics.surface." + choice);
    }
 
    static Component grass(int step) {
@@ -73,7 +92,7 @@ public final class SettingsPage extends OptionsSubScreen {
    protected void addOptions() {
       this.state = new StringWidget(WIDTH, 20, Progress.state(), this.font);
       this.list.addSmall(List.of(this.state));
-      this.list.addSmall(this.on, this.distance, this.large, this.grass, this.haze, this.curve, this.threads, this.progress);
+      this.list.addSmall(this.on, this.quality, this.distance, this.near, this.large, this.surface, this.grass, this.haze, this.curve, this.threads, this.progress);
    }
 
    @Override
@@ -88,8 +107,11 @@ public final class SettingsPage extends OptionsSubScreen {
    public void removed() {
       super.removed();
       Settings.on = this.on.get();
-      Settings.levels = this.distance.get();
-      Settings.large = this.large.get();
+      Settings.distance = this.distance.get();
+      Settings.quality = this.quality.get();
+      Settings.near = chosen(Quality.NEARS, this.near.get(), Settings.near);
+      Settings.large = chosen(Quality.LARGES, this.large.get(), Settings.large);
+      Settings.surface = this.surface.get();
       Settings.threads = this.threads.get();
       Settings.grass = this.grass.get() * 32;
       Settings.progress = this.progress.get();

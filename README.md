@@ -20,6 +20,8 @@ Distant land for Minecraft, out to 57,000 blocks, with or without a shader pack.
 | To 1,200 blocks or more | Blocks twice as large; further when you zoom in, 1,660 at most |
 | To 57,000 blocks | A smooth surface with mountains, forests, rivers and seas |
 
+These are the distances with the quality set to High, see [Quality](#quality).
+
 - **Calm far land.** The smooth surface avoids most of the flickering stripes (moire) that far blocks make.
 - **Shader packs** light the far land with their own programs, if they support Distant Horizons.
 - **Quick to come back.** The land is kept on disk: after the first visit it is there within seconds.
@@ -74,16 +76,39 @@ You find them in three places:
 |---|---|---|
 | Far land | On or off, without starting the game again | On |
 | Distance | 7,000, 14,000, 28,000 or 57,000 blocks | 57,000 |
-| Large blocks | Blocks of 2 between the real blocks and the smooth surface | On |
+| Quality | How finely the land is shaped: Low, Medium, High, Ultra, or Custom with the next three settings | High |
+| Blocks | How far there are real blocks, 320 to 1,600 | 880 |
+| Large blocks | How far there are blocks of 2 after those, 1,200 to 3,000, or none | 1,660 |
+| Smooth surface | Coarse, normal or fine | Normal |
 | Real grass | How far beyond the game's chunks small plants are drawn, 0 to 256 blocks | 128 |
 | Haze | How far away land melts into the sky, 8,000 to 160,000 blocks, or none. Without a shader pack only | 80,000 |
 | World curve | The far land bends down as on a round planet, 100% (the Earth's) to 10,000% | Off |
 | Threads | How many processor threads make the land | Half of them, 8 at most |
 | Show progress | The line in the corner | On |
 
-If the game runs slowly while land is being made, use fewer threads. To save graphics memory, choose a shorter distance.
+If the game runs slowly while land is being made, use fewer threads. To save graphics memory, choose a lower quality or a shorter distance.
 
 They are kept in `config/afaics.properties`.
+
+### Quality
+
+| | Low | Medium | High | Ultra |
+|---|---|---|---|---|
+| Real blocks up to | 450 | 640 | 880 | 1,200 |
+| Large blocks up to | none | 1,200 | 1,660 | 3,000 |
+| Smooth surface | Coarse | Normal | Normal | Fine |
+| All land there, first visit | 16 s | 30 s | 31 s | 58 s |
+| Near blocks there | 26 s | 38 s | 49 s | 79 s |
+| All details there | 50 s | 3 minutes | 3 minutes | over 10 minutes (estimate) |
+| Graphics memory for the land | 46 MB | 162 MB | 226 MB | 578 MB |
+| Time a frame, no shader pack | 0.2 ms | 0.8 ms | 1.1 ms | 2.5 ms |
+| Time a frame, Complementary | 2.1 ms | 3.8 ms | 4.5 ms | 7.8 ms |
+
+Measured in a FreeTerraForged world on the test computer at 2560 x 1440. Conquest worlds take longer.
+
+- **Low** has all land much sooner and suits weaker graphics cards. Far trees are only bumps, and the land ends at about 49,000 blocks.
+- **Ultra** shows trees and cliffs much further away, most of all through a spyglass.
+- What is already on disk is used again when you change the quality.
 
 ## On a server
 
@@ -105,6 +130,7 @@ The server's owner can change these in `config/afaics-server.properties`, then s
 | `playerKBps` | The most kilobytes a second to one player | 2048 |
 | `totalKBps` | The most kilobytes a second to all players together | 8192 |
 | `keepBlocks` | Keeps the blocks made for one player on disk for the next. `false` saves disk space | `true` |
+| `quality` | The finest quality a player may have: `medium`, `high` or `ultra`. Ultra is several times the work for the server | `high` |
 
 A first visit sends about 60 MB to each player, in Conquest worlds more than 130 MB. While the server is behind with its own work, it makes no far land.
 

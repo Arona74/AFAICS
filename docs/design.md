@@ -450,6 +450,20 @@ In the FreeTerraForged run 16 x 16 blocks of gold were placed 680 blocks away an
 
 **Still open:** no land from a game opened to LAN. Changes other players make show only once seen. Not tried: a real network, several players at once.
 
+### Quality presets
+
+Built and measured on 30 December 2026, not yet seen in game by the user. The numbers are in the README's table.
+
+- **One value for each world** (`Quality`): points a side of a level (512, 1,024, 2,048), blocks up to, large blocks up to. All other distances follow from these three. A world keeps the one it was opened with; changing it opens the far land anew.
+- **The shaders get them as uniforms**, so shader packs need not be loaded again. High is drawn as before: same flicker, 1.05 ms a frame against 1.03 to 1.22 ms.
+- **Low has one level more** (`Quality.levels`), so it still goes 49,000 blocks far. Ultra has one less.
+- **Large blocks need the finest level under them.** That limits them to 636 blocks with the coarse surface and 1,660 with the normal one (`Quality.possible`).
+- **In Medium large blocks begin at 560 blocks**, where their steps were hard to look at and flickered more than in High. Their faces now soften there as they do at 800 in High.
+- **Tiles on disk are the same for all**, so nothing is made twice.
+- **Servers** say in their WELCOME how fine they go (`quality` in their settings); the player's game takes less if it has to. Servers of 0.2.0 say nothing and get High at most, and Low there keeps the normal surface. All tried with 26.1.2.
+- Conquest on a server with Low, first visit: near land 75 s, all land under 4 minutes (High: about 7).
+- **Not measured:** Ultra in Conquest, and Ultra until its last detail (estimated from its pace).
+
 ### Step 7: later
 
 - Far shadows, village lights at night, voxel pieces for tall builds, the 26.3 generation of Iris, Vulkan.

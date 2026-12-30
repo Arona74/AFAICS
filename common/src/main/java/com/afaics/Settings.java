@@ -1,6 +1,5 @@
 package com.afaics;
 
-import com.afaics.surface.Levels;
 import java.io.IOException;
 import java.io.Reader;
 import java.io.Writer;
@@ -11,11 +10,18 @@ import java.util.Properties;
 
 /** What the player chose: config/afaics.properties. (The -Dafaics... properties win over it: tests.) */
 public final class Settings {
-   /** Levels of the surface, 3 to {@link Levels#MOST}: each one more doubles the distance. */
-   public static volatile int levels = Levels.MOST;
+   /** How far the land goes, {@link #NEAREST} to {@link #FURTHEST}: each step doubles it. */
+   public static volatile int distance = 6;
+   public static final int NEAREST = 3;
+   public static final int FURTHEST = 6;
+   /** The preset, or {@link Quality#CUSTOM}. The three after it are always its own. */
+   public static volatile int quality = 2;
+   /** Blocks up to which there are single blocks, and those of 2 (0: none). */
+   public static volatile int near = Quality.HIGH.near();
+   public static volatile int large = Quality.HIGH.large();
+   /** The surface's points: 0 half as many a side, 1 the usual, 2 twice. */
+   public static volatile int surface = 1;
    public static volatile boolean on = true;
-   /** Blocks of 2 past the single ones. */
-   public static volatile boolean large = true;
    /** Width of the ring of real grass past the game's chunks, in blocks; 0: none. */
    public static volatile int grass = 128;
    /** 0: half of the processor's. */
@@ -34,9 +40,13 @@ public final class Settings {
    private static State kept;
 
    /** All of them at one time. */
-   public record State(boolean on, int levels, boolean large, int grass, int threads, boolean progress, int haze, int curve) {
+   public record State(boolean on, int distance, int quality, int near, int large, int surface, int grass, int threads, boolean progress, int haze, int curve) {
       public static State now() {
-         return new State(Settings.on, Settings.levels, Settings.large, Settings.grass, Settings.threads, Settings.progress, Settings.haze, Settings.curve);
+         return new State(Settings.on, Settings.distance, Settings.quality, Settings.near, Settings.large, Settings.surface, Settings.grass, Settings.threads, Settings.progress, Settings.haze, Settings.curve);
+      }
+
+      private boolean shaped(State other) {
+         return this.near == other.near && this.large == other.large && this.surface == other.surface;
       }
    }
 
@@ -56,14 +66,59 @@ public final class Settings {
       }
 
       on = !"false".equals(all.getProperty("on"));
-      large = !"false".equals(all.getProperty("largeBlocks"));
       progress = !"false".equals(all.getProperty("progress"));
-      levels = number(all, "distance", Levels.MOST, 3, Levels.MOST);
+      distance = number(all, "distance", FURTHEST, NEAREST, FURTHEST);
+      quality = Quality.named(System.getProperty("afaics.quality", all.getProperty("quality")), 2);
+      near = number(all, "blocks", Quality.HIGH.near(), 320, 1600);
+      large = number(all, "largeBlocks", Quality.HIGH.large(), 0, 3000);
+      surface = number(all, "surface", 1, 0, 2);
+      if ("false".equals(all.getProperty("largeBlocks"))) {
+         // (Before there were presets there was only this one.)
+         quality = Quality.CUSTOM;
+         large = 0;
+      }
+
+      shape();
       grass = number(all, "grass", 128, 0, 256);
       threads = number(all, "threads", 0, 0, 64);
       haze = number(all, "haze", 80_000, 0, 1_000_000);
       curve = number(all, "curve", 0, 0, 10_000);
       kept = State.now();
+   }
+
+   /** The preset's own values. */
+   private static void shape() {
+      if (quality != Quality.CUSTOM) {
+         Quality preset = Quality.preset(quality);
+         near = preset.near();
+         large = preset.large();
+         surface = Integer.numberOfTrailingZeros(preset.points()) - 9;
+      }
+   }
+
+   /** After a page changed some: a preset brings its values, and other values make it {@link Quality#CUSTOM}. */
+   public static void settle() {
+      State now = State.now();
+      if (now.quality == kept().quality && !now.shaped(kept())) {
+         quality = new Quality(512 << surface, near, large).which();
+      }
+
+      shape();
+   }
+
+   /** What the player wants. */
+   public static Quality quality() {
+      return new Quality(512 << surface, near, "false".equals(System.getProperty("afaics.halves")) ? 0 : large).possible();
+   }
+
+   /** How far the land goes, in blocks. */
+   public static int reach() {
+      return reach(State.now());
+   }
+
+   public static int reach(State state) {
+      Quality quality = new Quality(512 << state.surface, state.near, state.large);
+      return quality.blocks(quality.levels(state.distance));
    }
 
    /** Which of the choices is nearest to what is set. */
@@ -98,9 +153,12 @@ public final class Settings {
 
       Properties all = new Properties();
       all.setProperty("on", String.valueOf(on));
+      all.setProperty("quality", Quality.name(quality));
+      all.setProperty("blocks", String.valueOf(near));
       all.setProperty("largeBlocks", String.valueOf(large));
+      all.setProperty("surface", String.valueOf(surface));
       all.setProperty("progress", String.valueOf(progress));
-      all.setProperty("distance", String.valueOf(levels));
+      all.setProperty("distance", String.valueOf(distance));
       all.setProperty("grass", String.valueOf(grass));
       all.setProperty("threads", String.valueOf(threads));
       all.setProperty("haze", String.valueOf(haze));
@@ -108,7 +166,7 @@ public final class Settings {
       try {
          Files.createDirectories(file.getParent());
          try (Writer out = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
-            all.store(out, "AFAICS. distance: 3 (7,000 blocks) to 6 (57,000); grass: blocks, 0 to 256; threads: 0 = half of the processor's; haze: blocks to where land melts into the sky, 0 = none; curve: percent of the Earth's, 0 to 10000");
+            all.store(out, "AFAICS. distance: 3 (7,000 blocks) to 6 (57,000); quality: low, medium, high, ultra or custom, only custom uses the next three; blocks: up to where there are single blocks, 320 to 1600; largeBlocks: the same for blocks of 2, 0 = none; surface: points of the smooth land, 0 to 2; grass: blocks, 0 to 256; threads: 0 = half of the processor's; haze: blocks to where land melts into the sky, 0 = none; curve: percent of the Earth's, 0 to 10000");
          }
       } catch (IOException failure) {
          Afaics.LOG.error("The settings could not be saved", failure);
@@ -122,9 +180,5 @@ public final class Settings {
 
    public static int meadow() {
       return Integer.getInteger("afaics.meadow", grass);
-   }
-
-   public static boolean halves() {
-      return large && !"false".equals(System.getProperty("afaics.halves"));
    }
 }

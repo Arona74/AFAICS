@@ -1,8 +1,8 @@
 package com.afaics.render;
 
+import com.afaics.Quality;
 import com.afaics.Settings;
 import com.afaics.platform.Mc;
-import com.afaics.surface.Levels;
 import java.util.function.Consumer;
 import java.util.function.IntFunction;
 import java.util.function.Supplier;
@@ -29,9 +29,15 @@ public final class SodiumPage implements ConfigEntryPoint {
       builder.registerOwnModOptions().addPage(builder.createOptionPage().setName(Component.translatable("afaics.on"))
          .addOptionGroup(builder.createOptionGroup()
             .addOption(this.yes(builder, "on", true, value -> Settings.on = value, () -> Settings.on).setImpact(OptionImpact.MEDIUM))
-            .addOption(this.steps(builder, "distance", 3, Levels.MOST, Levels.MOST, SettingsPage::distance, value -> Settings.levels = value, () -> Settings.levels).setImpact(OptionImpact.LOW))
-            .addOption(this.yes(builder, "large", true, value -> Settings.large = value, () -> Settings.large).setImpact(OptionImpact.LOW))
+            .addOption(this.steps(builder, "distance", Settings.NEAREST, Settings.FURTHEST, Settings.FURTHEST, SettingsPage::distance, value -> Settings.distance = value, () -> Settings.distance).setImpact(OptionImpact.LOW))
             .addOption(this.steps(builder, "grass", 0, 8, 4, SettingsPage::grass, value -> Settings.grass = value * 32, () -> Settings.grass / 32).setImpact(OptionImpact.LOW)))
+         .addOptionGroup(builder.createOptionGroup()
+            .addOption(this.steps(builder, "quality", 0, Quality.CUSTOM, 2, SettingsPage::quality, value -> Settings.quality = value, () -> Settings.quality).setImpact(OptionImpact.MEDIUM))
+            .addOption(this.steps(builder, "near", 0, Quality.NEARS.length - 1, Settings.nearest(Quality.NEARS, Quality.HIGH.near()), SettingsPage::near,
+               value -> Settings.near = SettingsPage.chosen(Quality.NEARS, value, Settings.near), () -> Settings.nearest(Quality.NEARS, Settings.near)).setImpact(OptionImpact.MEDIUM))
+            .addOption(this.steps(builder, "large", 0, Quality.LARGES.length - 1, Settings.nearest(Quality.LARGES, Quality.HIGH.large()), SettingsPage::large,
+               value -> Settings.large = SettingsPage.chosen(Quality.LARGES, value, Settings.large), () -> Settings.nearest(Quality.LARGES, Settings.large)).setImpact(OptionImpact.LOW))
+            .addOption(this.steps(builder, "surface", 0, 2, 1, SettingsPage::surface, value -> Settings.surface = value, () -> Settings.surface).setImpact(OptionImpact.MEDIUM)))
          .addOptionGroup(builder.createOptionGroup()
             .addOption(this.steps(builder, "haze", 0, Settings.HAZES.length - 1, Settings.nearest(Settings.HAZES, 80_000), SettingsPage::haze,
                value -> Settings.haze = SettingsPage.chosen(Settings.HAZES, value, Settings.haze), () -> Settings.nearest(Settings.HAZES, Settings.haze)))

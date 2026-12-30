@@ -1,6 +1,7 @@
 package com.afaics.net;
 
 import com.afaics.Afaics;
+import com.afaics.Quality;
 import com.afaics.api.BlockLand;
 import com.afaics.api.BlockTile;
 import com.afaics.api.FarLand;
@@ -220,6 +221,19 @@ public final class RemoteLand implements FarLand, BlockLand {
    /** Whether it has a surface; if not, only {@link #make(BlockTile)} is of use. */
    public boolean surface() {
       return (this.has & Link.SURFACE) != 0;
+   }
+
+   /** What of this quality, with so many levels, the server gives. */
+   public Quality within(Quality wanted, int levels) {
+      int finest = this.has >> Link.FINEST & 3;
+      // (Servers of 0.2.0 know six levels.)
+      Quality given = finest == 0 && levels > 6 ? new Quality(Quality.HIGH.points(), wanted.near(), wanted.large()) : wanted;
+      given = given.within(Quality.preset(finest == 0 ? Quality.HIGH.which() : finest));
+      if (!given.equals(wanted)) {
+         Afaics.LOG.info("The server gives less than the quality set: {} instead of {}", given, wanted);
+      }
+
+      return given;
    }
 
    /** (With no more open than the server takes: the other threads have other work.) */

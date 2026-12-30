@@ -181,17 +181,21 @@ public final class FarRender {
 
          // Without land the depth is still cleared: packs read it.
          Surface there = world == null ? null : world.surface();
-         if (surfaceGpu != null && there != null && surfaceGpu.levels != there.levels) {
+         if (surfaceGpu != null && there != null && (surfaceGpu.levels != there.levels || surfaceGpu.side != there.quality.points())) {
             surfaceGpu.free();
             surfaceGpu = null;
          }
 
          if (world != null && surfaceGpu == null) {
-            surfaceGpu = new SurfaceGpu(there == null ? 1 : there.levels);
+            surfaceGpu = there == null ? new SurfaceGpu(com.afaics.Quality.LOW.points(), 1) : new SurfaceGpu(there.quality.points(), there.levels);
          }
 
          if (world != null && world.nearGpu == null) {
             world.nearGpu = new NearGpu(world);
+         }
+
+         if (world != null) {
+            Shaders.quality = world.quality;
          }
 
          surface = there;

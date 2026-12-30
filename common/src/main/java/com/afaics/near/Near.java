@@ -31,14 +31,10 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class Near {
    /** Blocks a side of what is drawn or left out as a whole. */
    public static final int CELL = 32;
-   /** Between these distances the blocks turn into the surface. */
-   public static final int START = 640;
-   public static final int END = 880;
-   /** Every chunk nearer than this is asked for: beyond the last blocks drawn, for the surface to follow the same heights. */
-   private static final int KNOWN = END + 64;
+   /** Every chunk up to here past the last blocks drawn is asked for, for the surface to follow the same heights. */
+   private static final int SPARE = 64;
    private static final int SIZE = BlockTile.SIZE;
    private static final int TILE = SIZE * 16;
-   private static final int FORGET = KNOWN + 2 * TILE;
    /** Blocks over which the surface goes from the heights of the blocks to its own. */
    private static final float EDGE = 64;
    private static final long PLAN = 30_000_000L;
@@ -68,6 +64,8 @@ public final class Near {
    /** The surface's finest tiles (as large as ours) that lie on other heights or colours now. */
    private final Set<Long> touched = ConcurrentHashMap.newKeySet();
    private volatile BlockLand land;
+   /** Up to where there are blocks. */
+   private volatile int end;
    private volatile Halves halves;
    /** Changes with what is kept of a chunk. */
    private static final int FORMAT = 2;
@@ -99,15 +97,17 @@ public final class Near {
    private boolean failed;
 
    /** folder: where this dimension is kept; names: this world's. */
-   public Near(Path folder, Names names, Looks looks) throws IOException {
+   public Near(Path folder, Names names, Looks looks, int end) throws IOException {
+      this.end = end;
       this.names = names;
       this.looks = looks;
       this.water = names.of(Blocks.WATER.defaultBlockState());
       this.store = new Store(folder, names);
    }
 
-   /** What makes the chunks nobody has seen, or null; until this is called none are made. */
-   public void open(BlockLand land) {
+   /** What makes the chunks nobody has seen, or null; until this is called none are made. end: up to where there are blocks. */
+   public void open(BlockLand land, int end) {
+      this.end = end;
       this.land = land;
       this.version = land == null ? 0 : land.version().hashCode() * 31 + FORMAT;
       this.opened = true;
@@ -347,7 +347,7 @@ public final class Near {
          int waiting = 0;
          for (long key : this.dirty) {
             double distance = this.distance(x(key), z(key), CELL);
-            if (distance < END) {
+            if (distance < this.end) {
                waiting++;
                if (!this.cellsBusy.contains(key) && this.ready(key)) {
                   cells.add(new long[]{key, (long)distance});
@@ -391,7 +391,9 @@ public final class Near {
    }
 
    private void planTiles() {
-      int reach = KNOWN / TILE + 1;
+      int known = this.end + SPARE;
+      int forget = known + 2 * TILE;
+      int reach = known / TILE + 1;
       int middleX = (int)Math.floor(this.cameraX / TILE);
       int middleZ = (int)Math.floor(this.cameraZ / TILE);
       List<long[]> tiles = new ArrayList<>();
@@ -399,7 +401,7 @@ public final class Near {
          for (int z = middleZ - reach; z <= middleZ + reach; z++) {
             double distance = this.distance(x, z, TILE);
             long key = key(x, z);
-            if (distance < KNOWN && !this.settled.contains(key) && !this.tilesBusy.contains(key)) {
+            if (distance < known && !this.settled.contains(key) && !this.tilesBusy.contains(key)) {
                tiles.add(new long[]{key, (long)distance});
             }
          }
@@ -409,10 +411,10 @@ public final class Near {
       this.tiles = this.opened ? tiles : List.of();
       this.nextTile = new AtomicInteger();
       // Behind the player.
-      this.settled.removeIf(key -> this.distance(x(key), z(key), TILE) > FORGET);
-      this.chunks.keySet().removeIf(key -> this.distance(Math.floorDiv(x(key), SIZE), Math.floorDiv(z(key), SIZE), TILE) > FORGET);
-      this.dirty.removeIf(key -> this.distance(x(key), z(key), CELL) > FORGET + TILE);
-      this.touched.removeIf(key -> this.distance(x(key), z(key), TILE) > FORGET + TILE);
+      this.settled.removeIf(key -> this.distance(x(key), z(key), TILE) > forget);
+      this.chunks.keySet().removeIf(key -> this.distance(Math.floorDiv(x(key), SIZE), Math.floorDiv(z(key), SIZE), TILE) > forget);
+      this.dirty.removeIf(key -> this.distance(x(key), z(key), CELL) > forget + TILE);
+      this.touched.removeIf(key -> this.distance(x(key), z(key), TILE) > forget + TILE);
    }
 
    /** Reads or makes one tile's chunks. ready: whether the generator can work yet. */

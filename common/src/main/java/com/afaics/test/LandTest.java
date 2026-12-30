@@ -348,8 +348,8 @@ public final class LandTest {
          }
 
          boolean blocks = count % 2 == 0;
-         com.afaics.render.Shaders.over[0] = blocks ? com.afaics.near.Near.END - 1 : 0;
-         com.afaics.render.Shaders.over[1] = blocks ? com.afaics.near.Near.END : 1;
+         int end = com.afaics.Settings.quality().near();
+         com.afaics.render.Shaders.moved = blocks ? new float[]{end - 1, end} : new float[]{0, 1};
          view(count / 2, HIGH, 22);
          count++;
          since = System.nanoTime();

@@ -16,8 +16,9 @@ import java.util.Properties;
  * @param player kilobytes a second to one player
  * @param all kilobytes a second to all of them
  * @param keepBlocks whether generated blocks are kept on disk, for the next player
+ * @param quality the finest a player may have, 1 (medium) to 3 (ultra)
  */
-record ServerSettings(boolean on, int threads, int player, int all, boolean keepBlocks) {
+record ServerSettings(boolean on, int threads, int player, int all, boolean keepBlocks, int quality) {
    static ServerSettings load(Path folder) {
       Path file = folder.resolve("afaics-server.properties");
       Properties all = new Properties();
@@ -31,17 +32,18 @@ record ServerSettings(boolean on, int threads, int player, int all, boolean keep
       }
 
       ServerSettings settings = new ServerSettings(!"false".equals(all.getProperty("on")), number(all, "threads", 0, 0, 64), number(all, "playerKBps", 2048, 16, 1 << 20),
-         number(all, "totalKBps", 8192, 16, 1 << 20), !"false".equals(all.getProperty("keepBlocks")));
+         number(all, "totalKBps", 8192, 16, 1 << 20), !"false".equals(all.getProperty("keepBlocks")), Math.clamp(com.afaics.Quality.named(all.getProperty("quality"), 2), 1, 3));
       if (!Files.exists(file)) {
          all.setProperty("on", String.valueOf(settings.on));
          all.setProperty("threads", String.valueOf(settings.threads));
          all.setProperty("playerKBps", String.valueOf(settings.player));
          all.setProperty("totalKBps", String.valueOf(settings.all));
          all.setProperty("keepBlocks", String.valueOf(settings.keepBlocks));
+         all.setProperty("quality", com.afaics.Quality.name(settings.quality));
          try {
             Files.createDirectories(folder);
             try (Writer out = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
-               all.store(out, "AFAICS on a server: far land for players who have it too. threads: 0 = a quarter of the processor's, 4 at most; KBps: kilobytes a second; keepBlocks: blocks made for one player are kept on disk for the next");
+               all.store(out, "AFAICS on a server: far land for players who have it too. threads: 0 = a quarter of the processor's, 4 at most; KBps: kilobytes a second; keepBlocks: blocks made for one player are kept on disk for the next; quality: the finest a player may have, medium, high or ultra (several times the work)");
             }
          } catch (IOException failure) {
             Afaics.LOG.warn("The server's settings could not be written", failure);

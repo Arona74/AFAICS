@@ -1,6 +1,6 @@
 package com.afaics.render;
 
-import com.afaics.near.Halves;
+import com.afaics.Quality;
 import com.afaics.near.Near;
 import com.afaics.surface.Levels;
 import com.afaics.surface.Tile;
@@ -55,6 +55,8 @@ public final class Shaders {
       uniform float afaicsGame;
       uniform vec2 afaicsOver;
       uniform vec2 afaicsSink;
+      // The quality: points to where the finest level and the others begin to change and where they have; blocks to the large ones.
+      uniform vec4 afaicsShape;
       uniform float afaicsShade;
       uniform vec3 afaicsSun;
       uniform vec2 afaicsBend;
@@ -78,7 +80,7 @@ public final class Shaders {
           return vec4(colour.rgb * afaicsDim(all, from), float(all & 15));
       }
       uint afaicsMap(ivec2 block) {
-          return texelFetch(afaicsMask, block >> 4 & 255, 0).r;
+          return texelFetch(afaicsMask, block >> 4 & textureSize(afaicsMask, 0).x - 1, 0).r;
       }
       // How far blocks have gone down into the surface: large: where there are the larger ones behind the player's.
       float afaicsInto(float blocks, bool large) {
@@ -149,7 +151,8 @@ public final class Shaders {
           if (solid) {
               place += grow * min(pixel * 0.3, 0.3);
           }
-          float far = 1.0 - smoothstep(1.2, 3.0, float(unit) / pixel);
+          // (Large ones that begin nearer than usual are as soft there as the usual ones where those begin.)
+          float far = 1.0 - smoothstep(1.2, 3.0, float(unit) / pixel / (unit == 2 ? max(1.0, 800.0 / CHANGE) : 1.0));
           float into = (map & 4u) != 0u ? afaicsInto(length(place.xz), large) : 0.0;
           vec3 up = vec3(0.0);
           if (side < 2) up.x = positive * 2.0 - 1.0; else if (side < 4) up.y = positive * 2.0 - 1.0; else up.z = positive * 2.0 - 1.0;
@@ -165,11 +168,11 @@ public final class Shaders {
           if ((map & 4u) != 0u && max(far, into) > 0.0) {
               ivec2 node = block >> 2;
               vec2 part = vec2(block & 3) * 0.25;
-              ivec3 a = ivec3(node & (POINTS - 1), 0);
-              ivec3 b = ivec3((node + 1) & (POINTS - 1), 0);
+              ivec3 a = ivec3(node & (textureSize(afaicsHeights, 0).x - 1), 0);
+              ivec3 b = ivec3((node + 1) & (textureSize(afaicsHeights, 0).x - 1), 0);
               vec2 surface = mix(mix(texelFetch(afaicsHeights, a, 0).rg, texelFetch(afaicsHeights, ivec3(b.x, a.y, 0), 0).rg, part.x),
                   mix(texelFetch(afaicsHeights, ivec3(a.x, b.y, 0), 0).rg, texelFetch(afaicsHeights, b, 0).rg, part.x), part.y) * (65535.0 / 16.0) + LOWEST;
-              ivec3 nearest = ivec3((block + 2 >> 2) & (POINTS - 1), 0);
+              ivec3 nearest = ivec3((block + 2 >> 2) & (textureSize(afaicsHeights, 0).x - 1), 0);
               if (solid) {
                   vec3 ground = afaicsGround(nearest, from).rgb;
                   vec2 slope = texelFetch(afaicsSlopes, nearest, 0).rg;
@@ -211,10 +214,10 @@ public final class Shaders {
           ivec2 node = afaicsNode.xy + ivec2(afaicsPos.xz);
           vec2 flat_ = afaicsAt + afaicsPos.xz * size;
           float blocks = length(flat_);
-          float next = level == textureSize(afaicsSlopes, 0).z - 1 ? 0.0 : smoothstep(level == 0 ? FINEST : BLEND, REACH, blocks / size);
-          ivec3 here = ivec3(node & (POINTS - 1), level);
-          ivec3 one = ivec3((node >> 1) & (POINTS - 1), level + 1);
-          ivec3 other = ivec3(((node >> 1) + (node & 1)) & (POINTS - 1), level + 1);
+          float next = level == textureSize(afaicsSlopes, 0).z - 1 ? 0.0 : smoothstep(level == 0 ? afaicsShape.x : afaicsShape.y, afaicsShape.z, blocks / size);
+          ivec3 here = ivec3(node & (textureSize(afaicsHeights, 0).x - 1), level);
+          ivec3 one = ivec3((node >> 1) & (textureSize(afaicsHeights, 0).x - 1), level + 1);
+          ivec3 other = ivec3(((node >> 1) + (node & 1)) & (textureSize(afaicsHeights, 0).x - 1), level + 1);
           vec2 height = texelFetch(afaicsHeights, here, 0).rg;
           if (next > 0.0) {
               height = mix(height, (texelFetch(afaicsHeights, one, 0).rg + texelFetch(afaicsHeights, other, 0).rg) * 0.5, next);
@@ -268,16 +271,19 @@ public final class Shaders {
           vec2 way = afaicsPlace.xz + afaicsOffset.xz;
           afaicsPlace.y -= max(0.0, dot(way, way) - afaicsBend.x) * afaicsBend.y;
       }
-      """.replace("SPACING", String.valueOf(Levels.spacing(0))).replace("BLEND", Levels.BLEND + ".0").replace("FINEST", Levels.BLEND_FINEST + ".0")
-      .replace("CHANGE", Halves.START + ".0")
-      .replace("REACH", Levels.REACH + ".0").replace("CELL", String.valueOf(Near.CELL)).replace("POINTS", String.valueOf(Levels.POINTS)).replace("LOWEST", "(" + Tile.LOWEST + ".0)");
+      """.replace("SPACING", String.valueOf(Levels.spacing(0))).replace("CHANGE", "afaicsShape.w")
+      .replace("CELL", String.valueOf(Near.CELL)).replace("LOWEST", "(" + Tile.LOWEST + ".0)");
    /** -Dafaics.soft=false: without that, to compare. */
    private static final boolean SOFT = !"false".equals(System.getProperty("afaics.soft"));
 
-   /** Where blocks turn into the surface: from, to (tests move it, to see one place as both). */
-   public static final float[] over = {Near.START, Near.END};
+   /** Of the world being drawn. */
+   static Quality quality = Quality.HIGH;
+   /** Where blocks turn into the surface: from, to; tests set it, to see one place as both; or null. */
+   public static float[] moved;
 
-   private static final float[] sink = {Near.START, Near.END};
+   private static final float[] sink = new float[2];
+   /** With this quality large blocks go as far as they can be told from the surface; those that go further stay longer. */
+   private static final float USUAL = Quality.HIGH.large();
 
    /** Towards the sun in the last pack's program, for the tests. */
    public static final org.joml.Vector3f sun = new org.joml.Vector3f(0, 1, 0);
@@ -292,9 +298,9 @@ public final class Shaders {
 
    /** From two and a half pixels a block down to one and a half: they would flicker; so further out when the player zooms in. */
    private static void sink(float pixels) {
-      boolean own = over[0] == Near.START && over[1] == Near.END;
-      sink[0] = own ? Math.clamp(pixels * 0.8F, Near.START, Halves.END - 180) : over[0];
-      sink[1] = own ? Math.clamp(pixels * 1.2F, Near.END, Halves.END) : over[1];
+      float longer = Math.max(1, quality.large() / USUAL);
+      sink[0] = moved != null ? moved[0] : Math.clamp(pixels * 0.8F * longer, quality.sinks(), Math.max(quality.sinks(), quality.large() - 180));
+      sink[1] = moved != null ? moved[1] : Math.clamp(pixels * 1.2F * longer, quality.near(), Math.max(quality.near(), quality.large()));
    }
 
    /** A program with our mesh's attributes; the middle stages may be null. */
@@ -339,7 +345,8 @@ public final class Shaders {
       GL20C.glUniform3f(GL20C.glGetUniformLocation(program, "afaicsOffset"), x, y, z);
       GL20C.glUniform1f(GL20C.glGetUniformLocation(program, "afaicsHole"), FarView.hole());
       GL20C.glUniform1f(GL20C.glGetUniformLocation(program, "afaicsGame"), FarView.whole());
-      GL20C.glUniform2f(GL20C.glGetUniformLocation(program, "afaicsOver"), over[0], over[1]);
+      GL20C.glUniform2f(GL20C.glGetUniformLocation(program, "afaicsOver"), moved != null ? moved[0] : quality.sinks(), moved != null ? moved[1] : quality.near());
+      GL20C.glUniform4f(GL20C.glGetUniformLocation(program, "afaicsShape"), quality.blendFinest(), quality.blend(), quality.reach(), quality.change());
       GL20C.glUniform2f(GL20C.glGetUniformLocation(program, "afaicsBend"), FarView.flat() * FarView.flat(), (float)FarView.bend());
       GL20C.glUniform1f(GL20C.glGetUniformLocation(program, "afaicsShade"), sun != null ? SHADE : 0);
       if (sun != null) {

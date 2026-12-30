@@ -2,7 +2,6 @@ package com.afaics.render;
 
 import com.afaics.Settings;
 import com.afaics.platform.Mc;
-import com.afaics.surface.Levels;
 import net.minecraft.client.Minecraft;
 import org.joml.Matrix4fc;
 import org.lwjgl.opengl.GL11C;
@@ -79,7 +78,7 @@ final class OwnPass implements Pass {
       // 2% of the contrast is left at the distance set, the usual meaning of "visibility".
       GL20C.glUniform4f(GL20C.glGetUniformLocation(this.program, "air"), FarView.haze && Settings.haze > 0 ? 3.912F / Settings.haze : 0, FarView.flat(),
          -y - sea(), AIR);
-      GL20C.glUniform1f(GL20C.glGetUniformLocation(this.program, "last"), FarView.haze && Settings.levels < Levels.MOST ? 1.0F / FarView.reach() : 0);
+      GL20C.glUniform1f(GL20C.glGetUniformLocation(this.program, "last"), FarView.haze && Settings.distance < Settings.FURTHEST ? 1.0F / FarView.reach() : 0);
       float[] fog = Mc.fogColour();
       GL20C.glUniform3f(GL20C.glGetUniformLocation(this.program, "fog"), fog[0], fog[1], fog[2]);
       return true;

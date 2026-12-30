@@ -152,16 +152,34 @@ public final class SetupTest {
       step("near", 7, () -> {
          game.setScreen(null);
          change(() -> {
-            Settings.levels = 3;
+            Settings.distance = 3;
             Settings.grass = 0;
          });
       });
       step("off", 2, () -> change(() -> Settings.on = false));
       step("on", 8, () -> change(() -> {
          Settings.on = true;
-         Settings.levels = 6;
+         Settings.distance = 6;
          Settings.grass = 256;
       }));
+      // The presets, one value changed (custom), and back.
+      for (int i : new int[]{0, 3, 1}) {
+         step("quality" + i, 9, () -> {
+            Settings.quality = i;
+            FarWorld.changed();
+         });
+      }
+
+      step("quality-custom", 7, () -> {
+         Settings.near = 450;
+         FarWorld.changed();
+         Afaics.LOG.info("TEST after one value: {}", Settings.kept());
+      });
+      step("quality-usual", 9, () -> {
+         Settings.quality = 2;
+         FarWorld.changed();
+         Afaics.LOG.info("TEST the usual again: {}", Settings.kept());
+      });
       step("again", 14, () -> {
          TestGame.leave(game);
          open(game);
@@ -339,6 +357,7 @@ public final class SetupTest {
       }
 
       static void set() {
+         value("quality", 0);
          value("distance", 4);
          value("haze", 6);
          value("curve", 9);
@@ -350,6 +369,9 @@ public final class SetupTest {
          value("distance", 6);
          value("haze", 2);
          value("curve", 0);
+         config().applyAllOptions();
+         said();
+         value("quality", 2);
          config().applyAllOptions();
          said();
       }

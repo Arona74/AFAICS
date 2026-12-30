@@ -31,6 +31,8 @@ public final class Link {
    static final int SURFACE = 1;
    static final int SWEEP = 2;
    static final int NEAR = 4;
+   /** From this bit on: the finest quality it gives, 1 to 3 ({@link com.afaics.Quality#preset}); 0: a server of 0.2.0. */
+   static final int FINEST = 8;
    /** Bytes of an ANSWER's piece; the game takes a megabyte at most. */
    static final int PIECE = 128 * 1024;
    /** The most asks a game has open. */

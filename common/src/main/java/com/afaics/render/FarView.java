@@ -2,7 +2,6 @@ package com.afaics.render;
 
 import com.afaics.Settings;
 import com.afaics.platform.Mc;
-import com.afaics.surface.Levels;
 import net.minecraft.client.Minecraft;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
@@ -24,7 +23,7 @@ public final class FarView {
 
    /** Where the last land is. */
    static int reach() {
-      return Levels.reach(Settings.levels);
+      return Settings.reach();
    }
 
    /** The nearest far land drawn: well inside the game's own chunks, and as far out as that allows (depth precision). */

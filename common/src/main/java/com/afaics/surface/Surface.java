@@ -1,7 +1,7 @@
 package com.afaics.surface;
 
 import com.afaics.Afaics;
-import com.afaics.Settings;
+import com.afaics.Quality;
 import com.afaics.api.FarLand;
 import com.afaics.api.SurfaceTile;
 import com.afaics.near.FarTiles;
@@ -21,7 +21,6 @@ import java.util.concurrent.atomic.AtomicInteger;
  * are on the graphics card. All but the crew's part belongs to the render thread.
  */
 public final class Surface {
-   private static final int KEPT = Levels.KEPT;
    /** Between two looks at which tiles are missing, and at which need new colours. */
    private static final long LOOK = 200_000_000L;
    private static final long REPAINT = 500_000_000L;
@@ -35,8 +34,12 @@ public final class Surface {
 
    private final Tile.Painter painter;
    /** How many levels this world has. */
-   public final int levels = Settings.levels;
-   private final Tile[] shown = new Tile[Levels.MOST * KEPT * KEPT];
+   public final int levels;
+   public final Quality quality;
+   /** Tiles a side of a level: kept, and drawn. */
+   private final int side;
+   private final int drawn;
+   private final Tile[] shown;
    /** Being made, or made and not yet taken. */
    private final Set<Long> busy = ConcurrentHashMap.newKeySet();
    private final Set<Long> failed = ConcurrentHashMap.newKeySet();
@@ -59,8 +62,6 @@ public final class Surface {
    private int outdated;
    /** The larger blocks around those, which come with the exact tiles; or null. */
    private final Halves halves;
-   /** Nearer than this the exact tiles are not asked for: the blocks say more. */
-   private static final double COVERED = 760;
    /** With {@link FarLand#sweep}: from here on tiles come in rings this wide, one direction after the other. */
    private static final double SWEPT = 8000;
    private static final double RING = 16384;
@@ -84,7 +85,12 @@ public final class Surface {
    /** The most missing since all were there. */
    private int most;
 
-   public Surface(FarLand land, Near near, Halves halves, FineTiles kept, FarTiles far, Tile.Painter painter) {
+   public Surface(FarLand land, Near near, Halves halves, FineTiles kept, FarTiles far, Tile.Painter painter, Quality quality, int levels) {
+      this.quality = quality;
+      this.levels = levels;
+      this.side = quality.kept();
+      this.drawn = quality.drawn();
+      this.shown = new Tile[levels * this.side * this.side];
       this.kept = kept;
       this.far = far;
       this.halves = halves;
@@ -103,8 +109,8 @@ public final class Surface {
       return (long)level << 58 | (x & 0x1FFFFFFFL) << 29 | z & 0x1FFFFFFFL;
    }
 
-   private static int slot(int level, int x, int z) {
-      return (level * KEPT + (z & KEPT - 1)) * KEPT + (x & KEPT - 1);
+   private int slot(int level, int x, int z) {
+      return (level * this.side + (z & this.side - 1)) * this.side + (x & this.side - 1);
    }
 
    // ---- the crew's threads ----
@@ -322,8 +328,8 @@ public final class Surface {
    public void update(double cameraX, double cameraZ, double lookX, double lookZ) {
       boolean moved = false;
       for (int level = 0; level < this.levels; level++) {
-         int x = Levels.first(level, cameraX);
-         int z = Levels.first(level, cameraZ);
+         int x = this.quality.first(level, cameraX);
+         int z = this.quality.first(level, cameraZ);
          moved |= x != this.firstX[level] || z != this.firstZ[level];
          this.firstX[level] = x;
          this.firstZ[level] = z;
@@ -359,8 +365,8 @@ public final class Surface {
       for (int level = this.levels - 1; level >= 0; level--) {
          int size = Levels.size(level);
          int here = 0;
-         for (int dz = 0; dz < KEPT; dz++) {
-            for (int dx = 0; dx < KEPT; dx++) {
+         for (int dz = 0; dz < this.side; dz++) {
+            for (int dx = 0; dx < this.side; dx++) {
                int x = this.firstX[level] + dx;
                int z = this.firstZ[level] + dz;
                Tile tile = this.shown[slot(level, x, z)];
@@ -415,7 +421,7 @@ public final class Surface {
             times.append(String.format(java.util.Locale.ROOT, " %.1f", (this.complete[level] - this.first) / 1e9));
          }
 
-         Afaics.LOG.info("Far land complete out to {} blocks; seconds to each level, roughest first, since the first tile:{} (first tile {} s after opening); {}", Levels.reach(this.levels),
+         Afaics.LOG.info("Far land complete out to {} blocks; seconds to each level, roughest first, since the first tile:{} (first tile {} s after opening); {}", this.quality.blocks(this.levels),
             times, String.format(java.util.Locale.ROOT, "%.1f", (this.first - this.opened) / 1e9), this.land.report() + (this.far == null ? "" : "; " + this.far.report()));
          Arrays.fill(this.complete, 0);
          this.first = now;
@@ -430,8 +436,8 @@ public final class Surface {
       int rough = 0;
       for (int level = 0; level < this.levels; level++) {
          int size = Levels.size(level);
-         for (int dz = 0; dz < KEPT; dz++) {
-            for (int dx = 0; dx < KEPT; dx++) {
+         for (int dz = 0; dz < this.side; dz++) {
+            for (int dx = 0; dx < this.side; dx++) {
                int x = this.firstX[level] + dx;
                int z = this.firstZ[level] + dz;
                Tile tile = this.shown(level, x, z);
@@ -443,7 +449,7 @@ public final class Surface {
                double offZ = Math.abs((z + 0.5) * size - cameraZ) + size / 2.0;
                double furthest = Math.sqrt(offX * offX + offZ * offZ);
                if (level == 0) {
-                  if (furthest > COVERED) {
+                  if (furthest > this.quality.covered()) {
                      rough++;
                      boolean seen = ((x + 0.5) * size - cameraX) * lookX + ((z + 0.5) * size - cameraZ) * lookZ > 0.5 * furthest;
                      list.add(new Wanted(0, x, z, seen ? furthest : furthest * 1.5));
@@ -489,7 +495,7 @@ public final class Surface {
          this.busy.remove(key(tile.level, tile.x, tile.z));
          int dx = tile.x - this.firstX[tile.level];
          int dz = tile.z - this.firstZ[tile.level];
-         if (dx >= 0 && dx < KEPT && dz >= 0 && dz < KEPT) {
+         if (dx >= 0 && dx < this.side && dz >= 0 && dz < this.side) {
             return tile;
          }
       }
@@ -522,13 +528,13 @@ public final class Surface {
 
    /** The part of all tiles that is there, 0 to 1. */
    public float there() {
-      return this.missing < 0 ? 0 : 1 - this.missing / (float)(this.levels * KEPT * KEPT);
+      return this.missing < 0 ? 0 : 1 - this.missing / (float)(this.levels * this.side * this.side);
    }
 
    /** What the finest tiles that are there were made from. */
    public List<SurfaceTile> finest() {
       List<SurfaceTile> all = new ArrayList<>();
-      for (int i = 0; i < KEPT * KEPT; i++) {
+      for (int i = 0; i < this.side * this.side; i++) {
          if (this.shown[i] != null) {
             all.add(this.shown[i].made);
          }
@@ -562,8 +568,8 @@ public final class Surface {
    /** Offers what is to be drawn now: every place once, as fine as its tiles allow. */
    public void draw(Sink sink) {
       int top = this.levels - 1;
-      for (int dz = 0; dz < Levels.DRAWN; dz++) {
-         for (int dx = 0; dx < Levels.DRAWN; dx++) {
+      for (int dz = 0; dz < this.drawn; dz++) {
+         for (int dx = 0; dx < this.drawn; dx++) {
             int x = this.firstX[top] + dx;
             int z = this.firstZ[top] + dz;
             if (this.drawable(top, x, z)) {
@@ -586,7 +592,7 @@ public final class Surface {
          int fine = level - 1;
          int dx = x * 2 - this.firstX[fine];
          int dz = z * 2 - this.firstZ[fine];
-         if (dx >= 0 && dx < Levels.DRAWN && dz >= 0 && dz < Levels.DRAWN && this.drawable(fine, x * 2, z * 2) && this.drawable(fine, x * 2 + 1, z * 2)
+         if (dx >= 0 && dx < this.drawn && dz >= 0 && dz < this.drawn && this.drawable(fine, x * 2, z * 2) && this.drawable(fine, x * 2 + 1, z * 2)
             && this.drawable(fine, x * 2, z * 2 + 1) && this.drawable(fine, x * 2 + 1, z * 2 + 1)) {
             for (int c = 0; c < 4; c++) {
                this.draw(sink, fine, x * 2 + (c & 1), z * 2 + (c >> 1));

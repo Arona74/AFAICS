@@ -27,7 +27,6 @@ import org.lwjgl.opengl.GL33C;
  */
 final class SurfaceGpu {
    private static final int CELLS = SurfaceTile.CELLS;
-   private static final int POINTS = Levels.POINTS;
    /** Tiles sent a frame at most: 16 KB each. */
    private static final int SENT = 48;
    private static final int[] INNER = {GL30C.GL_RG16, GL31C.GL_RG16_SNORM, GL11C.GL_RGBA8, GL11C.GL_RGBA8};
@@ -44,8 +43,11 @@ final class SurfaceGpu {
    private ByteBuffer wet = ByteBuffer.allocateDirect(4096 * 20).order(ByteOrder.nativeOrder());
 
    final int levels;
+   /** A side of each. */
+   final int side;
 
-   SurfaceGpu(int levels) {
+   SurfaceGpu(int side, int levels) {
+      this.side = side;
       this.levels = levels;
       this.land.limit(0);
       this.wet.limit(0);
@@ -53,7 +55,7 @@ final class SurfaceGpu {
       for (int t = 0; t < 4; t++) {
          this.textures[t] = GL11C.glGenTextures();
          GL11C.glBindTexture(GL30C.GL_TEXTURE_2D_ARRAY, this.textures[t]);
-         GL12C.glTexImage3D(GL30C.GL_TEXTURE_2D_ARRAY, 0, INNER[t], POINTS, POINTS, levels, 0, FORMAT[t], TYPE[t], 0L);
+         GL12C.glTexImage3D(GL30C.GL_TEXTURE_2D_ARRAY, 0, INNER[t], side, side, levels, 0, FORMAT[t], TYPE[t], 0L);
          GL11C.glTexParameteri(GL30C.GL_TEXTURE_2D_ARRAY, GL11C.GL_TEXTURE_MIN_FILTER, GL11C.GL_NEAREST);
          GL11C.glTexParameteri(GL30C.GL_TEXTURE_2D_ARRAY, GL11C.GL_TEXTURE_MAG_FILTER, GL11C.GL_NEAREST);
          GL11C.glTexParameteri(GL30C.GL_TEXTURE_2D_ARRAY, GL12C.GL_TEXTURE_MAX_LEVEL, 0);
@@ -107,7 +109,7 @@ final class SurfaceGpu {
 
    /** Megabytes of graphics memory it takes. */
    int megabytes() {
-      return (int)(POINTS * (long)POINTS * this.levels * 16 >> 20);
+      return (int)(this.side * (long)this.side * this.levels * 16 >> 20);
    }
 
    /** Sends the tiles that are ready. */
@@ -131,7 +133,7 @@ final class SurfaceGpu {
                this.upload.clear();
                this.upload.put(parts[t]).flip();
                GL11C.glBindTexture(GL30C.GL_TEXTURE_2D_ARRAY, this.textures[t]);
-               org.lwjgl.opengl.GL12C.nglTexSubImage3D(GL30C.GL_TEXTURE_2D_ARRAY, 0, (tile.x & Levels.KEPT - 1) * CELLS, (tile.z & Levels.KEPT - 1) * CELLS, tile.level, CELLS, CELLS, 1,
+               org.lwjgl.opengl.GL12C.nglTexSubImage3D(GL30C.GL_TEXTURE_2D_ARRAY, 0, (tile.x & this.side / CELLS - 1) * CELLS, (tile.z & this.side / CELLS - 1) * CELLS, tile.level, CELLS, CELLS, 1,
                   FORMAT[t], TYPE[t], org.lwjgl.system.MemoryUtil.memAddress(this.upload));
             }
          }
