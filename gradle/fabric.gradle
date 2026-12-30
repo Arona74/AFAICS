@@ -1,4 +1,4 @@
-// Fabric's jar for one Minecraft version that is not obfuscated: fabric/src and the version's common project.
+// Fabric's jar for one Minecraft version: fabric/src, the version's own (versions/<mc>/fabric/src) and its common project.
 apply plugin: 'com.gradleup.shadow'
 
 architectury {
@@ -20,15 +20,21 @@ configurations {
 }
 
 dependencies {
-    implementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
-    implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
-    // Optional at run time, never copied into the jar: Mod Menu (copy its jar into libs/ to build).
-    compileOnly rootProject.files("libs/${modmenu_jar}")
-    common(project(path: sibling('common'))) { transitive = false }
+    // Mod Menu is optional at run time, never copied into the jar (copy its jar into libs/ to build).
+    if (loomRemap) {
+        modImplementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
+        modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+        modCompileOnly rootProject.files("libs/${modmenu_jar}")
+        common(project(path: sibling('common'), configuration: 'namedElements')) { transitive = false }
+    } else {
+        implementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
+        implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+        compileOnly rootProject.files("libs/${modmenu_jar}")
+        common(project(path: sibling('common'))) { transitive = false }
+    }
+
     shadowCommon(project(path: sibling('common'), configuration: 'transformProductionFabric')) { transitive = false }
 }
-
-apply from: rootProject.file('gradle/run.gradle')
 
 processResources {
     def properties = [version: version, minecraft_version: minecraft_version, java_version: java_version]
@@ -46,14 +52,30 @@ jar {
     archiveClassifier = 'dev'
 }
 
-shadowJar {
-    exclude 'architectury.common.json'
-    dependsOn jar
-    mainSpec.sourcePaths.clear()
-    from(zipTree(jar.archiveFile))
-    configurations = [project.configurations.shadowCommon]
-    archiveClassifier = null
+if (loomRemap) {
+    shadowJar {
+        exclude 'architectury.common.json'
+        configurations = [project.configurations.shadowCommon]
+        archiveClassifier = 'dev-shadow'
+    }
+
+    remapJar {
+        input.set shadowJar.archiveFile
+        dependsOn shadowJar
+        archiveClassifier = null
+    }
+} else {
+    shadowJar {
+        exclude 'architectury.common.json'
+        dependsOn jar
+        mainSpec.sourcePaths.clear()
+        from(zipTree(jar.archiveFile))
+        configurations = [project.configurations.shadowCommon]
+        archiveClassifier = null
+    }
 }
 
 // Collected in build/libs (build.gradle).
-ext.finalJar = tasks.named('shadowJar')
+ext.finalJar = tasks.named(loomRemap ? 'remapJar' : 'shadowJar')
+
+apply from: rootProject.file('gradle/run.gradle')

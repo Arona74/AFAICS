@@ -23,7 +23,6 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
-import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.GameShuttingDownEvent;
@@ -62,14 +61,12 @@ public final class AfaicsNeoForge {
       bus.addListener(RegisterClientReloadListenersEvent.class, event -> event.registerReloadListener(
          (barrier, resources, preparing, applying, prepare, apply) -> FarWorld.texturesGo(prepare).thenCompose(barrier::wait).thenRunAsync(FarWorld::repaint, apply)));
 
-      // The test needs Iris's classes.
+      // The test needs Iris's classes; LandTest's frames come from MinecraftMixin.
       if (System.getProperty("afaics.test") != null) {
          if (SetupTest.WANTED) {
             NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> SetupTest.tick(Minecraft.getInstance()));
          } else if (LandTest.wanted()) {
             NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> LandTest.tick(Minecraft.getInstance()));
-            NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Pre.class, event -> LandTest.before(Minecraft.getInstance()));
-            NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Post.class, event -> LandTest.after(Minecraft.getInstance()));
          } else {
             NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> ShaderTest.tick(Minecraft.getInstance()));
          }

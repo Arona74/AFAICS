@@ -8,6 +8,7 @@ Java 21 and Java 25, and these files in `libs/` (they are not part of this repos
 
 - `iris-neoforge-1.8.14-beta.1+mc1.21.1.jar`
 - `iris-fabric-1.11.3+mc26.1.2.jar`
+- `modmenu-11.0.5.jar`
 - `modmenu-18.0.0.jar`
 - `sodium-neoforge-0.8.13+mc1.21.1.jar`
 - `sodium-fabric-0.9.1+mc26.1.2.jar`
@@ -16,9 +17,9 @@ Java 21 and Java 25, and these files in `libs/` (they are not part of this repos
 ./build.sh
 ```
 
-The jars are then in `build/libs`: `afaics-neoforge-<version>+mc1.21.1.jar` and `afaics-fabric-<version>+mc26.1.2.jar`. Jars of earlier versions stay there. `./build.sh -Pmc=26.1.2` builds one version only.
+The jars are then in `build/libs`: `afaics-neoforge-<version>+mc1.21.1.jar`, `afaics-fabric-<version>+mc1.21.1.jar` and `afaics-fabric-<version>+mc26.1.2.jar`. Jars of earlier versions stay there. `./build.sh -Pmc=26.1.2` builds one version only.
 
-Code for both versions is in `common` and `fabric`; what a version does differently is in `versions/<version>/common`, mostly in the class `platform/Mc`.
+Code for all versions is in `common`, `neoforge` and `fabric`. What a version does differently is in `versions/<version>/common`, mostly in the class `platform/Mc`, and for Fabric's starting classes in `versions/<version>/fabric`.
 
 ## Checking shader packs
 
@@ -28,7 +29,7 @@ Put Iris and Sodium in `versions/1.21.1/neoforge/run/mods`, the packs in `versio
 ./run-test.sh "none;SomePack.zip"
 ```
 
-`MC=26.1.2` before the command runs the Fabric game instead (folder `versions/26.1.2/fabric/run`); `RUN=<folder>` uses another game folder beside `run`.
+`MC=26.1.2` before the command runs that version's game instead (Fabric, folder `versions/26.1.2/fabric/run`). `LOADER=fabric` runs Fabric's for 1.21.1 (folder `versions/1.21.1/fabric/run`), with the finished jar and Fabric's own names for the game's classes, as players have it; `RUN=<folder>` uses another game folder beside `run`.
 
 This opens a flat world in a hidden window, takes six pictures with each pack (`none`: no pack) in `run/afaics-test`, and closes. `SomePack.zip@5` uses the game's day 5; `OFF=1` before the command leaves our land out, `FPS=260` lifts the 60 fps limit. The test land meets the game's own ground only in a superflat world whose top is at height 64.
 

@@ -31,7 +31,7 @@ These are the distances with the quality set to High, see [Quality](#quality).
 
 | Minecraft | Loader |
 |---|---|
-| 1.21.1 | NeoForge 21.1 |
+| 1.21.1 | NeoForge 21.1, or Fabric with Fabric API |
 | 26.1.2 | Fabric, with Fabric API |
 
 You need it in your own game. A server does not need it, but can have it too: see [On a server](#on-a-server). Your graphics driver has to support OpenGL 4.3 or the same features as extensions. That rules out macOS.
@@ -112,7 +112,7 @@ Measured in a FreeTerraForged world on the test computer at 2560 x 1440. Conques
 
 ## On a server
 
-Put the same AFAICS jar in the server's `mods` folder, and Worldgen Accelerator if the world is a FreeTerraForged or Conquest ReTerraForged one. Players who have AFAICS then get the far land from the server. Players without it can still join.
+Put the same AFAICS jar in the server's `mods` folder, and Worldgen Accelerator if the world is a FreeTerraForged or Conquest ReTerraForged one. Players who have AFAICS then get the far land from the server. Players without it can still join. FreeTerraForged needs the same loader (NeoForge or Fabric) on the server and for the players.
 
 - **FreeTerraForged and Conquest ReTerraForged worlds:** all land to 57,000 blocks, also what nobody has explored. In Conquest worlds this is slow for the first player in a place: near land takes 2 to 3 minutes, all land about 7 minutes (with Worldgen Accelerator 0.76.6 and 7 GB of memory for the server; longer with less). The server keeps what it made, so for the next player near land takes about 40 seconds.
 - **Other worlds:** the chunks saved on the server, out to about 800 blocks.

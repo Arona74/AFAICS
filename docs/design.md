@@ -483,6 +483,16 @@ Built and measured on 30 December 2026, not yet seen in game by the user. The nu
 - **Ultra's large blocks end at 2,200 blocks, no longer 3,000.** At 1440p they were under a pixel wide out there: they flickered (2.1 before, 1.6 now) and no one could see them. Custom still allows 3,000.
 - **Looked at and left:** the game's own thread is idle more than half of the time with our land; what an exact tile still costs is FreeTerraForged's terrain, its biomes and the trees.
 
+### Fabric 1.21.1
+
+30 December 2026. The shared code needed no change; new are Fabric's two starting classes for this version and the build. Iris and Sodium are compiled against with NeoForge's jars, whose classes have the same names. Tested with the finished jar, not in a development game:
+
+- FreeTerraForged 1.0.0084 (built from its source), Sodium 0.8.13, Iris 1.8.14-beta.1, Mod Menu 11.0.5: same pictures as NeoForge, also with Complementary. Near blocks 46 s, all details 125 s, 1.06 ms a frame (NeoForge 42 s, 124 s, 1.05 ms).
+- Everything around it (window sizes, Nether, End, packs, textures, both settings pages, qualities, joining again): passed, also with no other mod.
+- On a Fabric server with FreeTerraForged: all land after 71 s, 3 s when joining again.
+- Mixed loaders: a NeoForge player gets far land from a Fabric server when both have only this mod. With FreeTerraForged and wgaccel NeoForge refuses the connection, in both directions; that is not ours to change.
+- Not tried: in a launcher by a player, FreeTerraForged's newest version, Voxy or Distant Horizons beside it.
+
 ### Step 7: later
 
 - Far shadows, village lights at night, voxel pieces for tall builds, the 26.3 generation of Iris, Vulkan.

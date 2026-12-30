@@ -1,6 +1,6 @@
 // The mod itself, for one Minecraft version: the shared code (common/src) and the version's own (versions/<mc>/common/src).
 architectury {
-    common(minecraft_version == '1.21.1' ? ['neoforge'] : ['fabric'])
+    common(minecraft_version == '1.21.1' ? ['neoforge', 'fabric'] : ['fabric'])
     injectInjectables = false
 }
 

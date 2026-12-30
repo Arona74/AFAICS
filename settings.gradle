@@ -16,7 +16,7 @@ rootProject.name = 'afaics'
 // The same layout as wgaccel: common/, neoforge/ and fabric/ hold what every Minecraft version shares, versions/<mc>/ what
 // differs. -Pmc=26.1.2 sets up one version only.
 def only = providers.gradleProperty('mc').orNull
-['1.21.1': ['common', 'neoforge'], '26.1.2': ['common', 'fabric']].findAll { mc, parts -> only == null || only == mc }.each { mc, parts ->
+['1.21.1': ['common', 'neoforge', 'fabric'], '26.1.2': ['common', 'fabric']].findAll { mc, parts -> only == null || only == mc }.each { mc, parts ->
     include ":$mc"
     project(":$mc").projectDir = file("versions/$mc")
     parts.each { part ->
