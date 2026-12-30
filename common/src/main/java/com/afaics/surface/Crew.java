@@ -2,7 +2,11 @@ package com.afaics.surface;
 
 import com.afaics.Afaics;
 
-/** The threads that make a world's far land. */
+/**
+ * The threads that make a world's far land. Only one that rests or waits is ever interrupted: a thread interrupted while it
+ * reads a file closes it for everybody, and that may be the jar of another mod, whose land we run (its trees were then gone
+ * until the game was started again).
+ */
 public final class Crew {
    /** Does one piece of work; false: there is none now. thread: 0 to the number of threads less one. */
    @FunctionalInterface
@@ -12,6 +16,8 @@ public final class Crew {
 
    private final Thread[] threads;
    private volatile boolean closed;
+   /** Those that may be interrupted now. */
+   private final java.util.Set<Thread> resting = new java.util.HashSet<>();
    private final int size;
    /** One for each that works: the others wait for a server's answer. */
    private final java.util.concurrent.Semaphore working;
@@ -32,8 +38,6 @@ public final class Crew {
                this.work(number, job);
             } finally {
                if (left.decrementAndGet() == 0) {
-                  // (Closing woke it with an interrupt, which would stop its writing.)
-                  Thread.interrupted();
                   end.run();
                }
             }
@@ -51,7 +55,10 @@ public final class Crew {
       int failures = 0;
       while (!this.closed) {
          try {
-            this.working.acquire();
+            this.rest(() -> {
+               this.working.acquire();
+               return null;
+            });
             boolean any;
             try {
                any = job.run(number);
@@ -60,7 +67,10 @@ public final class Crew {
             }
 
             if (!any) {
-               Thread.sleep(10L);
+               this.rest(() -> {
+                  Thread.sleep(10L);
+                  return null;
+               });
             }
          } catch (InterruptedException | java.util.concurrent.CancellationException closing) {
             // Closed, or looked at again above.
@@ -68,6 +78,30 @@ public final class Crew {
             if (!this.closed && ++failures <= 3) {
                Afaics.LOG.error("Far land: a piece of work failed", failure);
             }
+         } catch (Exception never) {
+            throw new IllegalStateException(never);
+         }
+      }
+   }
+
+   /** Waits, and {@link #close} ends it: only here. */
+   private <T> T rest(java.util.concurrent.Callable<T> wait) throws Exception {
+      Thread thread = Thread.currentThread();
+      synchronized (this.resting) {
+         if (this.closed) {
+            throw new InterruptedException("closed");
+         }
+
+         this.resting.add(thread);
+      }
+
+      try {
+         return wait.call();
+      } finally {
+         synchronized (this.resting) {
+            this.resting.remove(thread);
+            // (Closed just as the wait was over: what follows must not see it.)
+            Thread.interrupted();
          }
       }
    }
@@ -86,7 +120,7 @@ public final class Crew {
 
       crew.working.release();
       try {
-         return wait.call();
+         return crew.rest(wait);
       } finally {
          crew.working.acquireUninterruptibly();
       }
@@ -94,9 +128,9 @@ public final class Crew {
 
    /** They finish what they are at and stop. */
    public void close() {
-      this.closed = true;
-      for (Thread thread : this.threads) {
-         thread.interrupt();
+      synchronized (this.resting) {
+         this.closed = true;
+         this.resting.forEach(Thread::interrupt);
       }
    }
 

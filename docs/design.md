@@ -399,6 +399,7 @@ The crash of Conquest of the Birds and the shader error of Helian in the Nether 
 - The Nether has no far land.
 - **Textures loaded again while land is made** (30 December 2026, after the first beta): the game frees its textures' pixels while our threads may be reading them. A square of 8 x 8 chunks then stayed empty until the world was opened again. Threads now wait from before that until the new textures are there (`Colours.shut`, `FarWorld.texturesGo`). `RELOADS=true` loads them six times while land is made: failed at once before, passes on both versions now.
 - **Chunks without light:** the game's light comes after a chunk's blocks. A chunk left before that, by teleporting, was kept with all its air dark, which counts as solid: bare dark ground without plants, for good (up to 21 of 28,859 chunks in the test worlds, on both versions). Now a chunk is taken only once its light is there (`render/Taking`), and those kept wrongly are left out when read and made again (`Chunk.dark`).
+- **Closing while land is made** (30 December 2026): our threads were interrupted at work. A thread interrupted while it reads a file closes that file for everybody, and Conquest of Arborea's trees are read from its jar: they were then missing until the game was started again. Seen on a server, possible in the game as well. Now only threads that rest or wait are interrupted (`surface/Crew`); when the game or a server stops, it waits for the others (`FarWorld.over`, `FarServer.close`), 1 to 5 seconds in the tests.
 
 ### Step 6: servers
 

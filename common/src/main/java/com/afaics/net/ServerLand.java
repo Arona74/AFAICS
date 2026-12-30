@@ -55,6 +55,7 @@ final class ServerLand {
    private final List<String> biomeNames = new ArrayList<>();
    private final LinkedHashMap<Key, Made> kept = new LinkedHashMap<>(64, 0.75F, true);
    private long keptBytes;
+   private boolean stopped;
 
    /** keepBlocks: whether blocks may be kept on disk too. */
    ServerLand(ServerLevel level, boolean keepBlocks) {
@@ -241,11 +242,17 @@ final class ServerLand {
       return what == Link.BLOCKS ? this.blocks != null : this.land != null;
    }
 
-   /** Its threads have stopped. */
-   void close() {
-      if (this.land != null) {
+   /** What is being made is given up as soon as may be; the server's own thread. (No lock held: those who make need it.) */
+   void stop() {
+      if (this.land != null && !this.stopped) {
+         this.stopped = true;
          this.land.close();
       }
+   }
+
+   /** Its threads have stopped. */
+   void close() {
+      this.stop();
 
       if (this.fine != null) {
          this.fine.close();

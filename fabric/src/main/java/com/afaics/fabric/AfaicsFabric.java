@@ -11,6 +11,7 @@ import com.afaics.test.SetupTest;
 import com.afaics.test.ShaderTest;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -37,6 +38,7 @@ public final class AfaicsFabric implements ClientModInitializer {
             game.setScreen(new SettingsPage(null));
          }
       });
+      ClientLifecycleEvents.CLIENT_STOPPING.register(game -> FarWorld.over());
       HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(Afaics.ID, "progress"), (graphics, time) -> {
          Component line = Progress.line();
          if (line != null) {

@@ -26,6 +26,7 @@ import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.GameShuttingDownEvent;
 
 @Mod(value = Afaics.ID, dist = Dist.CLIENT)
 public final class AfaicsNeoForge {
@@ -48,6 +49,7 @@ public final class AfaicsNeoForge {
          }
       }));
       NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> FarWorld.tick());
+      NeoForge.EVENT_BUS.addListener(GameShuttingDownEvent.class, event -> FarWorld.over());
       Link.toServer(data -> {
          var connection = Minecraft.getInstance().getConnection();
          if (connection == null || !connection.hasChannel(AfaicsLink.Payload.TYPE)) {

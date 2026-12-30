@@ -45,6 +45,10 @@ public final class FarWorld {
    private static final Colours COLOURS = new Colours();
    private static ClientLevel level;
    private static FarWorld current;
+   /** The game is closing: no world is opened any more. */
+   private static boolean over;
+   /** How long the game waits for our threads then. */
+   private static final long LAST = 5_000_000_000L;
    /** Folders of worlds left whose threads have not finished: nobody else may open them yet. */
    private static final Set<Path> ENDING = ConcurrentHashMap.newKeySet();
    /** The world to open once its folder is free, and the chunks that came meanwhile. */
@@ -225,6 +229,10 @@ public final class FarWorld {
 
    /** Null: none. */
    static FarWorld current() {
+      if (over) {
+         return null;
+      }
+
       if (!Afaics.active() || FarRender.testing()) {
          if (level != null) {
             leave();
@@ -369,6 +377,28 @@ public final class FarWorld {
       }
 
       level = null;
+   }
+
+   /** The game closes, its textures are still there: our threads finish their piece of work and what they made is written. */
+   public static void over() {
+      if (over) {
+         return;
+      }
+
+      leave();
+      over = true;
+      long start = System.nanoTime();
+      try {
+         while (!ENDING.isEmpty() && System.nanoTime() - start < LAST) {
+            Thread.sleep(10L);
+         }
+      } catch (InterruptedException closing) {
+         Thread.currentThread().interrupt();
+      }
+
+      // Those that need longer read no texture from here on; they end with the game.
+      COLOURS.shut();
+      Afaics.LOG.info("The far land is closed after {} s{}", String.format(java.util.Locale.ROOT, "%.1f", (System.nanoTime() - start) / 1e9), ENDING.isEmpty() ? "" : ", not all threads had finished");
    }
 
    /** Resource packs are being loaded: done once no thread of ours reads a texture. {@link #repaint} has to follow. */

@@ -123,7 +123,8 @@ public final class FarServer {
 
    private void close() {
       this.closed = true;
-      this.threads.forEach(Thread::interrupt);
+      // (Not interrupted: a thread that reads another mod's jar just then would close it. None sleeps for long.)
+      this.lands.values().forEach(ServerLand::stop);
       for (Thread thread : this.threads) {
          try {
             thread.join(20_000L);
