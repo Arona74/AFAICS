@@ -493,6 +493,16 @@ Built and measured on 30 December 2026, not yet seen in game by the user. The nu
 - Mixed loaders: a NeoForge player gets far land from a Fabric server when both have only this mod. With FreeTerraForged and wgaccel NeoForge refuses the connection, in both directions; that is not ours to change.
 - Not tried: in a launcher by a player, FreeTerraForged's newest version, Voxy or Distant Horizons beside it.
 
+### NeoForge 26.1.2
+
+30 December 2026. New are NeoForge's two starting classes for this version (1.21.1's moved to `versions/1.21.1/neoforge`) and the build; the shared code and the mixins needed no change. Tested in a development game, on servers with the finished jar:
+
+- Everything around it (window sizes, Nether, End, textures, both settings pages, qualities, joining again): passed, with no other mod and with Sodium 0.9.2, Iris 1.11.4 and wgaccel 0.76.6. With Complementary too, but for the End.
+- **The End with Complementary crashes** ("Missing sampler Sampler1", in Iris's shadows of entities), with Iris 1.11.4 and Sodium 0.9.2 as with 1.11.3 and 0.9.1, and also with our land switched off. Not on Fabric. Not ours to change.
+- Iris 1.11.3 with Sodium 0.9.2 crashes when a world opens; the two are not made for each other.
+- Servers, saved land: NeoForge's with the mod 2.7 s, 1.2 s when joining again; the game's own server without it: seen chunks are back after joining again; a NeoForge player on a Fabric server, both with only this mod: 2.8 s.
+- Not tried: land made by wgaccel (no FreeTerraForged or Conquest ReTerraForged for this version and loader was at hand), in a launcher by a player, Voxy or Distant Horizons beside it.
+
 ### Step 7: later
 
 - Far shadows, village lights at night, voxel pieces for tall builds, the 26.3 generation of Iris, Vulkan.

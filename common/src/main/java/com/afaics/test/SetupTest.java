@@ -35,6 +35,8 @@ public final class SetupTest {
    private static final boolean EXPLORE = Boolean.getBoolean("afaics.explore");
    /** "localhost:25599": joins that server instead, and only looks. */
    private static final String SERVER = System.getProperty("afaics.server");
+   /** "end,pack-end": these steps are left out. */
+   private static final List<String> SKIP = List.of(System.getProperty("afaics.skip", "").split(","));
    private static final String LABEL = System.getProperty("afaics.label", "");
 
    private record Step(String name, double seconds, Runnable before) {
@@ -49,7 +51,9 @@ public final class SetupTest {
    }
 
    private static void step(String name, double seconds, Runnable before) {
-      STEPS.add(new Step(name, seconds, before));
+      if (!SKIP.contains(name)) {
+         STEPS.add(new Step(name, seconds, before));
+      }
    }
 
    private static void steps(Minecraft game) {

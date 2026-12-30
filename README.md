@@ -32,14 +32,14 @@ These are the distances with the quality set to High, see [Quality](#quality).
 | Minecraft | Loader |
 |---|---|
 | 1.21.1 | NeoForge 21.1, or Fabric with Fabric API |
-| 26.1.2 | Fabric, with Fabric API |
+| 26.1.2 | NeoForge 26.1, or Fabric with Fabric API |
 
 You need it in your own game. A server does not need it, but can have it too: see [On a server](#on-a-server). Your graphics driver has to support OpenGL 4.3 or the same features as extensions. That rules out macOS.
 
 Optional:
 
 - **[Worldgen Accelerator](https://github.com/Arona74/wgaccel) 0.76.2 or later** makes land that nobody has explored yet, in FreeTerraForged and Conquest ReTerraForged worlds. Without it you only see explored land.
-- **Iris and Sodium** for shader packs.
+- **Iris and Sodium** for shader packs. Take two versions made for each other: on NeoForge 26.1.2, Iris 1.11.4 goes with Sodium 0.9.2.
 - **Mod Menu** on Fabric, to open the settings.
 
 Remove Voxy and Distant Horizons first. With either of them installed, AFAICS switches itself off and says so in the chat.

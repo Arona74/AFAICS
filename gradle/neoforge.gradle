@@ -1,4 +1,4 @@
-// NeoForge's jar for one Minecraft version: neoforge/src and the version's common project.
+// NeoForge's jar for one Minecraft version: neoforge/src, the version's own (versions/<mc>/neoforge/src) and its common project.
 apply plugin: 'com.gradleup.shadow'
 
 architectury {
@@ -7,7 +7,6 @@ architectury {
 }
 
 sourceSets.main {
-    java.srcDir rootProject.file('neoforge/src/main/java')
     resources.srcDir rootProject.file('neoforge/src/main/resources')
 }
 
@@ -25,7 +24,11 @@ repositories {
 
 dependencies {
     neoForge "net.neoforged:neoforge:${neo_version}"
-    common(project(path: sibling('common'), configuration: 'namedElements')) { transitive = false }
+    if (loomRemap) {
+        common(project(path: sibling('common'), configuration: 'namedElements')) { transitive = false }
+    } else {
+        common(project(path: sibling('common'))) { transitive = false }
+    }
     shadowCommon(project(path: sibling('common'), configuration: 'transformProductionNeoForge')) { transitive = false }
 }
 
@@ -47,17 +50,28 @@ jar {
     archiveClassifier = 'dev'
 }
 
-shadowJar {
-    exclude 'architectury.common.json'
-    configurations = [project.configurations.shadowCommon]
-    archiveClassifier = 'dev-shadow'
-}
+if (loomRemap) {
+    shadowJar {
+        exclude 'architectury.common.json'
+        configurations = [project.configurations.shadowCommon]
+        archiveClassifier = 'dev-shadow'
+    }
 
-remapJar {
-    input.set shadowJar.archiveFile
-    dependsOn shadowJar
-    archiveClassifier = null
+    remapJar {
+        input.set shadowJar.archiveFile
+        dependsOn shadowJar
+        archiveClassifier = null
+    }
+} else {
+    shadowJar {
+        exclude 'architectury.common.json'
+        dependsOn jar
+        mainSpec.sourcePaths.clear()
+        from(zipTree(jar.archiveFile))
+        configurations = [project.configurations.shadowCommon]
+        archiveClassifier = null
+    }
 }
 
 // Collected in build/libs (build.gradle).
-ext.finalJar = tasks.named('remapJar')
+ext.finalJar = tasks.named(loomRemap ? 'remapJar' : 'shadowJar')
