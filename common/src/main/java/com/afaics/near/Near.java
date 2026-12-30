@@ -94,6 +94,14 @@ public final class Near {
    private final long started = System.nanoTime();
    private volatile boolean complete;
    private volatile int left = -1;
+   /** Chunks the game shows from the player on; whether there is land past them. */
+   private volatile int game;
+   private volatile boolean wide;
+   private static final long AGAIN = 5_000_000_000L;
+   /** Tiles with unknown chunks, and the {@link BlockLand#stamp} they were made at; those to be made again. */
+   private final Map<Long, Long> lacking = new ConcurrentHashMap<>();
+   private final ConcurrentLinkedQueue<Long> again = new ConcurrentLinkedQueue<>();
+   private long lookedAgain;
    private boolean failed;
 
    /** folder: where this dimension is kept; names: this world's. */
@@ -185,9 +193,42 @@ public final class Near {
       }
    }
 
-   /** Whether clearly more is known than the game itself shows, this many chunks far. */
+   /** Whether there is land worth showing past what the game itself shows, this many chunks far. */
    public boolean wide(int game) {
-      return this.chunks.size() > 1.3 * (2 * game + 3) * (2 * game + 3);
+      this.game = game;
+      return this.wide;
+   }
+
+   /** (Once shown it goes at far fewer: no coming and going while the player walks.) */
+   private void look() {
+      int edge = this.game + 2;
+      int middleX = (int)Math.floor(this.cameraX / 16);
+      int middleZ = (int)Math.floor(this.cameraZ / 16);
+      int outside = 0;
+      for (long key : this.chunks.keySet()) {
+         outside += Math.max(Math.abs(x(key) - middleX), Math.abs(z(key) - middleZ)) > edge ? 1 : 0;
+      }
+
+      this.wide = outside > (this.wide ? 50 : 150);
+   }
+
+   /** Tiles with chunks still unknown whose land may have more by now, as a world's saved chunks do. */
+   private void lookAgain(long now) {
+      BlockLand land = this.land;
+      if (land == null || now - this.lookedAgain < AGAIN) {
+         return;
+      }
+
+      this.lookedAgain = now;
+      for (Map.Entry<Long, Long> tile : this.lacking.entrySet()) {
+         long key = tile.getKey();
+         if (!this.settled.contains(key)) {
+            this.lacking.remove(key);
+         } else if (land.stamp(x(key), z(key)) != tile.getValue()) {
+            this.lacking.remove(key);
+            this.again.add(key);
+         }
+      }
    }
 
    /** Pieces of work left; -1: not known yet. */
@@ -361,6 +402,8 @@ public final class Near {
          if (now - this.tilesPlanned > 5 * PLAN) {
             this.tilesPlanned = now;
             this.planTiles();
+            this.look();
+            this.lookAgain(now);
          }
 
          int left = this.opened ? waiting + this.cellsBusy.size() + this.tiles.size() + this.tilesBusy.size() + this.made.size() : -1;
@@ -447,6 +490,25 @@ public final class Near {
          }
       }
 
+      Long key = this.again.poll();
+      if (key != null && this.tilesBusy.add(key)) {
+         try {
+            this.tile(x(key), z(key));
+         } catch (java.util.concurrent.CancellationException closing) {
+            return false;
+         } catch (RuntimeException | LinkageError failure) {
+            // It stays as it is.
+            if (!this.failed) {
+               this.failed = true;
+               Afaics.LOG.error("Near land at {} {} could not be made again; more of these are not logged", x(key) * TILE, z(key) * TILE, failure);
+            }
+         } finally {
+            this.tilesBusy.remove(key);
+         }
+
+         return true;
+      }
+
       return false;
    }
 
@@ -485,7 +547,15 @@ public final class Near {
       this.readNanos.add(read == 0 ? 0 : made - start);
       if (missing > 0 && this.land != null) {
          Making tile = new Making(tx, tz, wanted);
+         long stamp = this.land.stamp(tx, tz);
          this.land.make(tile);
+         for (boolean lacks : wanted) {
+            if (lacks && stamp != 0) {
+               this.lacking.put(key(tx, tz), stamp);
+               break;
+            }
+         }
+
          this.generated.add(tile.count);
          this.makeNanos.add(System.nanoTime() - made);
       }

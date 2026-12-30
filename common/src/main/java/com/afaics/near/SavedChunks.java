@@ -36,12 +36,15 @@ import net.minecraft.world.level.storage.LevelResource;
 public final class SavedChunks implements BlockLand {
    /** Minecraft 1.18: chunks saved before are laid out differently. */
    private static final int OLDEST = 2860;
-   private static final int HEADER = 4096;
+   /** Where the chunks are, 4 bytes each, then when they were written. */
+   private static final int HEADER = 8192;
    private final ServerLevel level;
    private final Path folder;
    private final HolderLookup<net.minecraft.world.level.block.Block> blocks;
    private final HolderLookup.RegistryLookup<Biome> biomes;
    private volatile boolean failed;
+   /** Chunks that were not finished, and when they had been written: not read again until they are written again. */
+   private final java.util.Map<Long, Integer> unfinished = new java.util.concurrent.ConcurrentHashMap<>();
 
    public SavedChunks(ServerLevel level) {
       this.level = level;
@@ -55,12 +58,22 @@ public final class SavedChunks implements BlockLand {
       return "saved";
    }
 
+   private Path file(int tileX, int tileZ) {
+      return this.folder.resolve("r." + (tileX * BlockTile.SIZE >> 5) + "." + (tileZ * BlockTile.SIZE >> 5) + ".mca");
+   }
+
+   /** When the game last wrote there. */
+   @Override
+   public long stamp(int x, int z) {
+      return Math.max(1, this.file(x, z).toFile().lastModified());
+   }
+
    @Override
    public void make(BlockTile tile) {
       // (A tile lies in one region file. Asking the game for a chunk of a region that is not there would make its file.)
       int firstX = tile.x() * BlockTile.SIZE;
       int firstZ = tile.z() * BlockTile.SIZE;
-      ByteBuffer header = header(this.folder.resolve("r." + (firstX >> 5) + "." + (firstZ >> 5) + ".mca"));
+      ByteBuffer header = header(this.file(tile.x(), tile.z()));
       if (header == null) {
          return;
       }
@@ -69,7 +82,9 @@ public final class SavedChunks implements BlockLand {
       List<CompletableFuture<Optional<CompoundTag>>> reads = new ArrayList<>();
       for (int z = firstZ; z < firstZ + BlockTile.SIZE; z++) {
          for (int x = firstX; x < firstX + BlockTile.SIZE; x++) {
-            if (tile.wanted(x, z) && header.getInt(((z & 31) * 32 + (x & 31)) * 4) != 0) {
+            int at = ((z & 31) * 32 + (x & 31)) * 4;
+            Integer before = this.unfinished.get(Near.key(x, z));
+            if (tile.wanted(x, z) && header.getInt(at) != 0 && (before == null || before != header.getInt(at + 4096))) {
                ChunkPos place = new ChunkPos(x, z);
                places.add(place);
                reads.add(this.level.getChunkSource().chunkMap.read(place));
@@ -83,7 +98,11 @@ public final class SavedChunks implements BlockLand {
          try {
             CompoundTag chunk = reads.get(i).join().orElse(null);
             if (chunk != null) {
-               this.chunk(tile, x, z, chunk);
+               if (this.chunk(tile, x, z, chunk)) {
+                  this.unfinished.remove(Near.key(x, z));
+               } else {
+                  this.unfinished.put(Near.key(x, z), header.getInt(((z & 31) * 32 + (x & 31)) * 4 + 4096));
+               }
             }
          } catch (RuntimeException broken) {
             if (!this.failed) {
@@ -113,9 +132,10 @@ public final class SavedChunks implements BlockLand {
       }
    }
 
-   private void chunk(BlockTile tile, int x, int z, CompoundTag chunk) {
+   /** False: it is not finished. */
+   private boolean chunk(BlockTile tile, int x, int z, CompoundTag chunk) {
       if (!"minecraft:full".equals(Keys.text(chunk.get("Status"))) || Keys.number(chunk.get("DataVersion")) < OLDEST || !(chunk.get("sections") instanceof ListTag sections)) {
-         return;
+         return false;
       }
 
       int bottom = this.level.dimensionType().minY();
@@ -129,7 +149,7 @@ public final class SavedChunks implements BlockLand {
             lowest = Math.min(lowest, tops[column]);
          }
       } else {
-         return;
+         return false;
       }
 
       CompoundTag[] found = new CompoundTag[1024];
@@ -180,6 +200,8 @@ public final class SavedChunks implements BlockLand {
       if (first <= last) {
          tile.done(x, z, true);
       }
+
+      return true;
    }
 
    private Holder<Biome> biome(String name) {

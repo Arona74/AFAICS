@@ -137,6 +137,25 @@ public final class SetupTest {
          wall(game);
       });
       step("clouds", 8, () -> go(game, Level.OVERWORLD, 0, 170, 0));
+      // Other render distances: the far land stays, whatever the game shows itself.
+      for (int i : new int[]{5, 16, 24, 8, 12}) {
+         step("distance" + i, i > 12 ? 10 : 6, () -> {
+            game.options.renderDistance().set(i);
+            game.options.broadcastOptions();
+         });
+      }
+
+      // The game makes and saves chunks it never shows: they come by themselves.
+      step("saved", 16, () -> {
+         var server = game.getSingleplayerServer();
+         server.execute(() -> {
+            for (int c = 0; c < 64; c++) {
+               server.overworld().getChunk(-40 + c % 8, 8 + c / 8);
+            }
+
+            server.saveEverything(true, true, true);
+         });
+      });
       step("small", 2, () -> GLFW.glfwSetWindowSize(TestGame.window(game), 900, 600));
       step("large", 2, () -> GLFW.glfwSetWindowSize(TestGame.window(game), 1920, 1080));
       step("nether", 6, () -> go(game, Level.NETHER, 0, 80, 0));

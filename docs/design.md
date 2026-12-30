@@ -512,6 +512,8 @@ Found by a player in one of the game's own worlds: leaves and plants flickered n
 - **Plants at the edge**: without a pack, ours are left out wherever the game draws the chunk, not only where its middle is near enough.
 - **Fading in** (26.1): the game shows new chunks slowly, 0.75 s, while ours are gone at once, and the sky came through. Where there is far land they come at once (`LevelRendererMixin`, `SodiumFadeMixin`); the player's setting stays as it is.
 - **Clouds and rain** come after the far land and did not know its depth. Without a pack it is now put into the game's after the translucent land (`FarRender.after`), at 0.07 ms a frame. Packs do this themselves.
+- **Another render distance hid the far land** in worlds where only explored land is shown: it needed 1.3 times as many known chunks as the game shows. Now 150 chunks past the game's own are enough, and it stays until fewer than 50 are left (`Near.wide`).
+- **Chunks saved while playing** (by a higher render distance, or Chunky) were only read when the world was opened again. Tiles with unknown chunks are now looked at every five seconds and read again when the game has written their region file (`BlockLand.stamp`).
 - Not solved: plants of mods that move them by what is below (AronaLayers) stand at their usual height in the far land.
 
 ### Step 7: later
