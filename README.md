@@ -38,7 +38,7 @@ You need it in your own game. A server does not need it, but can have it too: se
 
 Optional:
 
-- **[Worldgen Accelerator](https://github.com/Arona74/wgaccel) 0.76.2 or later** makes land that nobody has explored yet, in FreeTerraForged and Conquest ReTerraForged worlds. Without it you only see explored land.
+- **[Worldgen Accelerator](https://github.com/Arona74/wgaccel) 0.76.2 or later** makes land that nobody has explored yet, in FreeTerraForged and Conquest ReTerraForged worlds, and from 0.76.6 on in the game's own worlds too. Without it you only see explored land.
 - **Iris and Sodium** for shader packs. Take two versions made for each other: on NeoForge 26.1.2, Iris 1.11.4 goes with Sodium 0.9.2.
 - **Mod Menu** on Fabric, to open the settings.
 
@@ -50,7 +50,8 @@ Remove Voxy and Distant Horizons first. With either of them installed, AFAICS sw
 |---|---|
 | FreeTerraForged (tried on 1.21.1), singleplayer, with Worldgen Accelerator | All land to 57,000 blocks. Rough land in about half a minute, all details after 2 to 3 minutes |
 | Conquest ReTerraForged (26.1.2), singleplayer, with Worldgen Accelerator | The same, but the furthest land takes about 5 minutes the first time |
-| Any other world, singleplayer | Explored chunks out to about 800 blocks, also those from before you installed the mod |
+| The game's own overworlds (from Worldgen Accelerator 0.76.6 on), singleplayer | All land to 57,000 blocks, after about a minute on 26.1.2; longer on 1.21.1 |
+| Any other world, or without Worldgen Accelerator, singleplayer | Explored chunks out to about 800 blocks, also those from before you installed the mod |
 | Servers that have AFAICS too | The same land as in singleplayer, see [On a server](#on-a-server) |
 | Other servers | The chunks you have seen yourself since you installed the mod, out to about 800 blocks |
 | The Nether | No far land |
@@ -60,7 +61,7 @@ Times are from the test computer, for a first visit.
 ## Installing
 
 1. Take the jar for your Minecraft version from the [releases](https://github.com/Arona74/AFAICS/releases) and put it in your `mods` folder.
-2. For FreeTerraForged or Conquest ReTerraForged, do the same with [Worldgen Accelerator](https://github.com/Arona74/wgaccel/releases).
+2. To see land nobody has explored, do the same with [Worldgen Accelerator](https://github.com/Arona74/wgaccel/releases).
 3. Remove Voxy and Distant Horizons.
 4. Join a world. While a lot of land is missing, a line in the corner says how much is there.
 
@@ -112,10 +113,10 @@ Measured in a FreeTerraForged world on the test computer at 2560 x 1440. Conques
 
 ## On a server
 
-Put the same AFAICS jar in the server's `mods` folder, and Worldgen Accelerator if the world is a FreeTerraForged or Conquest ReTerraForged one. Players who have AFAICS then get the far land from the server. Players without it can still join. FreeTerraForged needs the same loader (NeoForge or Fabric) on the server and for the players.
+Put the same AFAICS jar in the server's `mods` folder, and Worldgen Accelerator to have land nobody has explored. Players who have AFAICS then get the far land from the server. Players without it can still join. FreeTerraForged needs the same loader (NeoForge or Fabric) on the server and for the players.
 
-- **FreeTerraForged and Conquest ReTerraForged worlds:** all land to 57,000 blocks, also what nobody has explored. In Conquest worlds this is slow for the first player in a place: near land takes 2 to 3 minutes, all land about 7 minutes (with Worldgen Accelerator 0.76.6 and 7 GB of memory for the server; longer with less). The server keeps what it made, so for the next player near land takes about 40 seconds.
-- **Other worlds:** the chunks saved on the server, out to about 800 blocks.
+- **With Worldgen Accelerator** (FreeTerraForged, Conquest ReTerraForged and the game's own overworlds): all land to 57,000 blocks, also what nobody has explored. In Conquest worlds this is slow for the first player in a place: near land takes 2 to 3 minutes, all land about 7 minutes (with Worldgen Accelerator 0.76.6 and 7 GB of memory for the server; longer with less). The server keeps what it made, so for the next player near land takes about 40 seconds.
+- **Other worlds, or without it:** the chunks saved on the server, out to about 800 blocks.
 
 Each player's game keeps what it was sent, so the land is back within seconds after joining again. What other players build shows in your far land once you have been near it.
 

@@ -129,6 +129,9 @@ public final class SetupTest {
       }
 
       step("start", 14, () -> go(game, Level.OVERWORLD, 0, 200, 0));
+      // Time for the smooth land and the horizon, from the ground's height and from high above.
+      step("land", 45, () -> { });
+      step("high", 4, () -> go(game, Level.OVERWORLD, 0, 500, 0));
       // Blocks change all around: the game's own chunks must stay the game's ("taken back" in the log).
       step("changes", 6, () -> { });
       // A wall at the game's edge: clouds must not show through it.
@@ -156,15 +159,18 @@ public final class SetupTest {
             server.saveEverything(true, true, true);
          });
       });
-      // Chunky, if it is there: all chunks around, also those the game keeps in memory unsaved.
-      step("chunky", 24, () -> {
-         var server = game.getSingleplayerServer();
-         server.execute(() -> {
-            for (String line : new String[]{"chunky cancel", "chunky confirm", "chunky center 0 0", "chunky radius 500", "chunky start"}) {
-               server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), line);
-            }
+      // Chunky, if it is there: all chunks around, also those the game keeps in memory unsaved; then more around those.
+      for (int i : new int[]{500, 1000}) {
+         step("chunky" + i, 30, () -> {
+            var server = game.getSingleplayerServer();
+            server.execute(() -> {
+               for (String line : new String[]{"chunky cancel", "chunky confirm", "chunky center 0 0", "chunky radius " + i, "chunky start"}) {
+                  server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), line);
+               }
+            });
          });
-      });
+      }
+
       step("small", 2, () -> GLFW.glfwSetWindowSize(TestGame.window(game), 900, 600));
       step("large", 2, () -> GLFW.glfwSetWindowSize(TestGame.window(game), 1920, 1080));
       step("nether", 6, () -> go(game, Level.NETHER, 0, 80, 0));
