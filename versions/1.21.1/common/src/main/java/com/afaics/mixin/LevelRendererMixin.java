@@ -22,5 +22,8 @@ public class LevelRendererMixin {
       }
 
       original.call(self, type, x, y, z, view, projection);
+      if (type == RenderType.translucent()) {
+         FarRender.after();
+      }
    }
 }

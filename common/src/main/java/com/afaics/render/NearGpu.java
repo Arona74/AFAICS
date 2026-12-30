@@ -106,6 +106,9 @@ final class NearGpu {
    /** Chunks whose sections the game has ready, looked at in turns. */
    private final boolean[] ready;
    private int turn;
+   private int readyX;
+   private int readyZ;
+   private int readyReach = -1;
    private double cameraX;
    private double cameraZ;
    /** Where the map says that the game draws its own. */
@@ -118,6 +121,10 @@ final class NearGpu {
    private int waters;
    private long faces;
    private long kept;
+   /** For the log: how often a chunk of the game's was taken for ours again, and where the camera was. */
+   private long lost;
+   private double lostX;
+   private double lostZ;
 
    NearGpu(FarWorld world) {
       this.world = world;
@@ -403,10 +410,23 @@ final class NearGpu {
 
       ClientLevel level = Minecraft.getInstance().level;
       int reach = Minecraft.getInstance().options.getEffectiveRenderDistance();
+      // What the game had at the place left behind says nothing about the next visit.
+      for (int z = this.readyZ - this.readyReach; z <= this.readyZ + this.readyReach && (middleX != this.readyX || middleZ != this.readyZ || reach != this.readyReach); z++) {
+         for (int x = this.readyX - this.readyReach; x <= this.readyX + this.readyReach; x++) {
+            if (Math.abs(x - middleX) > reach || Math.abs(z - middleZ) > reach) {
+               this.ready[at(x, z)] = false;
+            }
+         }
+      }
+
+      this.readyX = middleX;
+      this.readyZ = middleZ;
+      this.readyReach = reach;
       double most = FarView.whole();
       // With a pack the whole chunk has to be inside, not only its nearest corner.
       int all = FarRender.packed() ? 16 : 0;
-      for (int at : this.games) {
+      int[] before = this.games.toIntArray();
+      for (int at : before) {
          this.map[at] &= ~GAME;
       }
 
@@ -420,24 +440,37 @@ final class NearGpu {
                continue;
             }
 
-            if ((cx + cz * 3 & 7) == this.turn) {
+            double x = Math.max(Math.max(cx * 16.0 + all - cameraX, cameraX - (cx + 1) * 16.0 + all), 0);
+            double z = Math.max(Math.max(cz * 16.0 + all - cameraZ, cameraZ - (cz + 1) * 16.0 + all), 0);
+            boolean within = x * x + z * z < most * most;
+            // Those not ready at every frame: faces made anew forget it, and ours would show through the game's leaves until then.
+            if ((cx + cz * 3 & 7) == this.turn || within && !this.ready[at]) {
                this.ready[at] = this.ready(level, cx, cz);
             }
 
-            double x = Math.max(Math.max(cx * 16.0 + all - cameraX, cameraX - (cx + 1) * 16.0 + all), 0);
-            double z = Math.max(Math.max(cz * 16.0 + all - cameraZ, cameraZ - (cz + 1) * 16.0 + all), 0);
-            if (this.ready[at] && x * x + z * z < most * most) {
+            if (this.ready[at] && within) {
                this.map[at] |= GAME;
                this.games.add(at);
             }
          }
       }
+
+      if (cameraX == this.lostX && cameraZ == this.lostZ) {
+         for (int at : before) {
+            this.lost += (this.map[at] & GAME) == 0 ? 1 : 0;
+         }
+      }
+
+      this.lostX = cameraX;
+      this.lostZ = cameraZ;
    }
 
    /** Whether the game shows this chunk itself. */
    boolean game(int x, int z) {
-      double dx = x * 16 + 8 - this.cameraX;
-      double dz = z * 16 + 8 - this.cameraZ;
+      // (It draws all that begin within its distance. Packs thin their last ones out: those count by their middle.)
+      double half = FarRender.packed() ? 0 : 8;
+      double dx = Math.max(Math.abs(x * 16 + 8 - this.cameraX) - half, 0);
+      double dz = Math.max(Math.abs(z * 16 + 8 - this.cameraZ) - half, 0);
       double most = FarView.game();
       return this.ready[at(x, z)] && dx * dx + dz * dz < most * most && (this.map[at(x, z)] & BLOCKS) != 0;
    }
@@ -612,7 +645,7 @@ final class NearGpu {
 
    /** For the log. */
    String report() {
-      return String.format(java.util.Locale.ROOT, "blocks: %,d faces of %,d in %d draws, %d MB", this.faces, this.kept, this.solids + this.waters, (this.room * 8L >> 20) + 2);
+      return String.format(java.util.Locale.ROOT, "blocks: %,d faces of %,d in %d draws, %d MB, %d chunks taken back", this.faces, this.kept, this.solids + this.waters, (this.room * 8L >> 20) + 2, this.lost);
    }
 
    void free() {

@@ -503,6 +503,17 @@ Built and measured on 30 December 2026, not yet seen in game by the user. The nu
 - Servers, saved land: NeoForge's with the mod 2.7 s, 1.2 s when joining again; the game's own server without it: seen chunks are back after joining again; a NeoForge player on a Fabric server, both with only this mod: 2.8 s.
 - Not tried: land made by wgaccel (no FreeTerraForged or Conquest ReTerraForged for this version and loader was at hand), in a launcher by a player, Voxy or Distant Horizons beside it.
 
+### Our land inside the game's (30 December 2026)
+
+Found by a player in one of the game's own worlds: leaves and plants flickered near by, new chunks flashed, clouds showed through hills.
+
+- **A piece of land made anew forgot that the game already had its chunks**, for up to eight frames: ours was then drawn inside the real ones. Chunks not known as the game's are now looked at in every frame (`NearGpu.map`). While blocks changed all around for six seconds this happened 343 times before, never now; the report counts it ("chunks taken back").
+- **After a teleport** marks of an earlier visit were still there, so land was missing for a moment. They are cleared.
+- **Plants at the edge**: without a pack, ours are left out wherever the game draws the chunk, not only where its middle is near enough.
+- **Fading in** (26.1): the game shows new chunks slowly, 0.75 s, while ours are gone at once, and the sky came through. Where there is far land they come at once (`LevelRendererMixin`, `SodiumFadeMixin`); the player's setting stays as it is.
+- **Clouds and rain** come after the far land and did not know its depth. Without a pack it is now put into the game's after the translucent land (`FarRender.after`), at 0.07 ms a frame. Packs do this themselves.
+- Not solved: plants of mods that move them by what is below (AronaLayers) stand at their usual height in the far land.
+
 ### Step 7: later
 
 - Far shadows, village lights at night, voxel pieces for tall builds, the 26.3 generation of Iris, Vulkan.

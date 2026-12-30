@@ -129,6 +129,14 @@ public final class SetupTest {
       }
 
       step("start", 14, () -> go(game, Level.OVERWORLD, 0, 200, 0));
+      // Blocks change all around: the game's own chunks must stay the game's ("taken back" in the log).
+      step("changes", 6, () -> { });
+      // A wall at the game's edge: clouds must not show through it.
+      step("wall", 6, () -> {
+         go(game, Level.OVERWORLD, 240, 170, 0);
+         wall(game);
+      });
+      step("clouds", 8, () -> go(game, Level.OVERWORLD, 0, 170, 0));
       step("small", 2, () -> GLFW.glfwSetWindowSize(TestGame.window(game), 900, 600));
       step("large", 2, () -> GLFW.glfwSetWindowSize(TestGame.window(game), 1920, 1080));
       step("nether", 6, () -> go(game, Level.NETHER, 0, 80, 0));
@@ -258,6 +266,10 @@ public final class SetupTest {
 
       if (at >= 0) {
          Step step = STEPS.get(at);
+         if (step.name.equals("changes") && ++changes % 4 == 0) {
+            change(game, changes / 4);
+         }
+
          if ((System.nanoTime() - since) / 1e9 < step.seconds) {
             return;
          }
@@ -295,6 +307,25 @@ public final class SetupTest {
       } else {
          TestGame.normal(game, SAVE);
       }
+   }
+
+   private static int changes;
+
+   private static void change(Minecraft game, int number) {
+      var level = game.getSingleplayerServer().overworld();
+      int x = (int)game.player.getX() + number * 37 % 160 - 80;
+      int z = (int)game.player.getZ() + number * 53 % 160 - 80;
+      level.getServer().execute(() -> level.setBlockAndUpdate(
+         new net.minecraft.core.BlockPos(x, level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, x, z), z), net.minecraft.world.level.block.Blocks.STONE.defaultBlockState()));
+   }
+
+   private static void wall(Minecraft game) {
+      var level = game.getSingleplayerServer().overworld();
+      level.getServer().execute(() -> {
+         for (int i = 0; i < 40 * 90; i++) {
+            level.setBlock(new net.minecraft.core.BlockPos(240, 160 + i / 40, i % 40 - 20), net.minecraft.world.level.block.Blocks.BRICKS.defaultBlockState(), 2);
+         }
+      });
    }
 
    private static void go(Minecraft game, ResourceKey<Level> to, double x, double y, double z) {

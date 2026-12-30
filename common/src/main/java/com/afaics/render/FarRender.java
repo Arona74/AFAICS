@@ -32,8 +32,16 @@ public final class FarRender {
    private static GpuMesh water;
    private static SurfaceGpu surfaceGpu;
    private static boolean failed;
+   private static final Hidden HIDDEN = new Hidden();
+   /** Whether our own shader drew far land in this frame. */
+   private static boolean drawn;
 
    private FarRender() {
+   }
+
+   /** Whether far land is in use where the player is. */
+   public static boolean shown() {
+      return !failed && Afaics.active() && FarWorld.present();
    }
 
    /** The depth of all the far land. */
@@ -146,6 +154,17 @@ public final class FarRender {
          missing(), surfaceGpu.megabytes());
    }
 
+   /**
+    * After the game's translucent terrain: what it still draws (clouds, rain) must not show through far land, whose depth it
+    * does not know. Packs do that themselves.
+    */
+   public static void after() {
+      if (drawn) {
+         drawn = false;
+         HIDDEN.put(depth.id);
+      }
+   }
+
    /** view: the camera's rotation; projection: the game's. */
    public static void draw(boolean wet, Matrix4fc view, Matrix4fc projection, double x, double y, double z) {
       Minecraft game = Minecraft.getInstance();
@@ -256,6 +275,7 @@ public final class FarRender {
          Mc.restore(before);
       }
 
+      drawn = wet && pass == OWN;
       Meadow meadow = wet || !grass || world == null ? null : world.meadow();
       if (meadow != null) {
          meadow.draw(world.nearGpu, view, game, x, y, z, depth.id);
