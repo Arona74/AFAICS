@@ -141,6 +141,18 @@ public final class Mc {
       return Minecraft.getInstance().levelRenderer.isSectionCompiled(pos);
    }
 
+   public interface Sections {
+      void section(int x, int y, int z);
+   }
+
+   /** Names the sections the game draws in this frame (without Sodium). */
+   public static void drawn(Sections sink) {
+      for (var section : ((com.afaics.mixin.LevelRendererAccessor)Minecraft.getInstance().levelRenderer).afaics$sections()) {
+         BlockPos from = section.getOrigin();
+         sink.section(from.getX() >> 4, from.getY() >> 4, from.getZ() >> 4);
+      }
+   }
+
    /** Soon, on the render thread. */
    public static void later(Runnable work) {
       RenderSystem.recordRenderCall(work::run);
