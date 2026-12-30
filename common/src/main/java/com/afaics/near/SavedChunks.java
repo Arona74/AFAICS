@@ -3,6 +3,7 @@ package com.afaics.near;
 import com.afaics.Afaics;
 import com.afaics.api.BlockLand;
 import com.afaics.api.BlockTile;
+import com.afaics.mixin.ChunkMapAccessor;
 import com.afaics.platform.Keys;
 import java.io.IOException;
 import java.io.RandomAccessFile;
@@ -23,15 +24,26 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.LongArrayTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
+import net.minecraft.core.SectionPos;
+import net.minecraft.server.level.ChunkHolder;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.DataLayer;
+import net.minecraft.world.level.chunk.ImposterProtoChunk;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.dimension.DimensionType;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.storage.LevelResource;
 
 /**
- * The near blocks of a world nothing makes far land for: the chunks the game has saved finished, also from before this mod
- * was there. Nothing is ever written to the world's files.
+ * The near blocks of a world nothing makes far land for: the finished chunks the game has saved, also from before this mod
+ * was there, and those it still holds in memory: around a player it saves them late, often only when the world is closed.
+ * Nothing is ever written to the world's files.
  */
 public final class SavedChunks implements BlockLand {
    /** Minecraft 1.18: chunks saved before are laid out differently. */
@@ -62,10 +74,26 @@ public final class SavedChunks implements BlockLand {
       return this.folder.resolve("r." + (tileX * BlockTile.SIZE >> 5) + "." + (tileZ * BlockTile.SIZE >> 5) + ".mca");
    }
 
-   /** When the game last wrote there. */
+   /** Changes when the game writes there, and with the number of finished chunks it holds. */
    @Override
    public long stamp(int x, int z) {
-      return Math.max(1, this.file(x, z).toFile().lastModified());
+      int held = 0;
+      for (int c = 0; c < BlockTile.SIZE * BlockTile.SIZE; c++) {
+         held += this.held(x * BlockTile.SIZE + c % BlockTile.SIZE, z * BlockTile.SIZE + c / BlockTile.SIZE) != null ? 1 : 0;
+      }
+
+      return Math.max(1, this.file(x, z).toFile().lastModified() * 128 + held);
+   }
+
+   /** The finished chunk the game holds in memory there, wherever the players are, or null. Any thread. */
+   private LevelChunk held(int x, int z) {
+      ChunkHolder holder = ((ChunkMapAccessor)this.level.getChunkSource().chunkMap).afaics$holder(x & 0xFFFFFFFFL | (long)z << 32);
+      ChunkAccess chunk = holder == null ? null : holder.getLatestChunk();
+      if (chunk instanceof ImposterProtoChunk inside) {
+         chunk = inside.getWrapped();
+      }
+
+      return chunk instanceof LevelChunk whole && whole.isLightCorrect() ? whole : null;
    }
 
    @Override
@@ -73,18 +101,35 @@ public final class SavedChunks implements BlockLand {
       // (A tile lies in one region file. Asking the game for a chunk of a region that is not there would make its file.)
       int firstX = tile.x() * BlockTile.SIZE;
       int firstZ = tile.z() * BlockTile.SIZE;
+      boolean[] taken = new boolean[BlockTile.SIZE * BlockTile.SIZE];
+      for (int c = 0; c < taken.length; c++) {
+         int x = firstX + c % BlockTile.SIZE;
+         int z = firstZ + c / BlockTile.SIZE;
+         LevelChunk held = tile.wanted(x, z) ? this.held(x, z) : null;
+         try {
+            taken[c] = held != null && this.held(tile, x, z, held);
+         } catch (RuntimeException broken) {
+            // (The game may change it meanwhile.) It is read from disk once it is there.
+            if (!this.failed) {
+               this.failed = true;
+               Afaics.LOG.warn("The chunk {} {} could not be taken from the game: it waits until it is saved (more of these are not logged)", x, z, broken);
+            }
+         }
+      }
+
       ByteBuffer header = header(this.file(tile.x(), tile.z()));
       if (header == null) {
          return;
       }
 
+      long now = System.currentTimeMillis() / 1000;
       List<ChunkPos> places = new ArrayList<>();
       List<CompletableFuture<Optional<CompoundTag>>> reads = new ArrayList<>();
       for (int z = firstZ; z < firstZ + BlockTile.SIZE; z++) {
          for (int x = firstX; x < firstX + BlockTile.SIZE; x++) {
             int at = ((z & 31) * 32 + (x & 31)) * 4;
             Integer before = this.unfinished.get(Near.key(x, z));
-            if (tile.wanted(x, z) && header.getInt(at) != 0 && (before == null || before != header.getInt(at + 4096))) {
+            if (!taken[(z - firstZ) * BlockTile.SIZE + x - firstX] && tile.wanted(x, z) && header.getInt(at) != 0 && (before == null || before != header.getInt(at + 4096))) {
                ChunkPos place = new ChunkPos(x, z);
                places.add(place);
                reads.add(this.level.getChunkSource().chunkMap.read(place));
@@ -101,7 +146,11 @@ public final class SavedChunks implements BlockLand {
                if (this.chunk(tile, x, z, chunk)) {
                   this.unfinished.remove(Near.key(x, z));
                } else {
-                  this.unfinished.put(Near.key(x, z), header.getInt(((z & 31) * 32 + (x & 31)) * 4 + 4096));
+                  // (Whole seconds: one written just now may be written again with the same.)
+                  int written = header.getInt(((z & 31) * 32 + (x & 31)) * 4 + 4096);
+                  if (now - written > 2) {
+                     this.unfinished.put(Near.key(x, z), written);
+                  }
                }
             }
          } catch (RuntimeException broken) {
@@ -111,6 +160,77 @@ public final class SavedChunks implements BlockLand {
             }
          }
       }
+   }
+
+   /** Gives a chunk in memory. False: its light is not there. */
+   private boolean held(BlockTile tile, int x, int z, LevelChunk chunk) {
+      LevelChunkSection[] sections = chunk.getSections();
+      int bottom = this.level.dimensionType().minY() >> 4;
+      boolean sky = this.level.dimensionType().hasSkyLight();
+      int[] tops = new int[256];
+      int lowest = Integer.MAX_VALUE;
+      for (int column = 0; column < 256; column++) {
+         tops[column] = chunk.getHeight(Heightmap.Types.WORLD_SURFACE, column & 15, column >> 4);
+         lowest = Math.min(lowest, tops[column]);
+      }
+
+      DataLayer[] light = new DataLayer[sections.length];
+      boolean lit = !sky;
+      boolean empty = true;
+      int first = 0;
+      int last = -1;
+      for (int s = 0; s < sections.length; s++) {
+         light[s] = sky ? this.level.getLightEngine().getLayerListener(LightLayer.SKY).getDataLayerData(SectionPos.of(x, bottom + s, z)) : null;
+         lit |= light[s] != null;
+         // Far under the lowest top, where no light comes: not needed.
+         if (first == s && sky && (light[s] == null || light[s].isEmpty()) && (bottom + s + 1) * 16 < lowest - 128) {
+            first = s + 1;
+         }
+
+         if (!sections[s].hasOnlyAir()) {
+            empty = false;
+            last = s;
+         }
+      }
+
+      if (empty || !lit) {
+         return false;
+      }
+
+      int[] blocks = new int[4096];
+      byte[] lights = new byte[4096];
+      int[] places = new int[64];
+      for (int s = first; s <= last; s++) {
+         Arrays.fill(blocks, 0);
+         Arrays.fill(places, 0);
+         if (!sections[s].hasOnlyAir()) {
+            BlockState before = null;
+            int number = 0;
+            for (int i = 0; i < 4096; i++) {
+               BlockState state = sections[s].getBlockState(i & 15, i >> 8, i >> 4 & 15);
+               if (state != before) {
+                  before = state;
+                  number = tile.block(state);
+               }
+
+               blocks[i] = number;
+            }
+
+            for (int c = 0; c < 64; c++) {
+               places[c] = tile.biome(sections[s].getNoiseBiome(c & 3, c >> 4, c >> 2 & 3));
+            }
+         }
+
+         for (int i = 0; i < 4096; i++) {
+            // Light that is not there: full over the ground, none under it.
+            lights[i] = !sky ? 15 : light[s] != null ? (byte)light[s].get(i & 15, i >> 8, i >> 4 & 15) : (byte)((bottom + s) * 16 + (i >> 8) >= tops[i & 255] ? 15 : 0);
+         }
+
+         tile.section(x, bottom + s, z, blocks, lights, places);
+      }
+
+      tile.done(x, z, true);
+      return true;
    }
 
    /** Where a region's chunks are, or null: there is none. */

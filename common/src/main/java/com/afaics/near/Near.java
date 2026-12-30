@@ -222,6 +222,10 @@ public final class Near {
       this.lookedAgain = now;
       for (Map.Entry<Long, Long> tile : this.lacking.entrySet()) {
          long key = tile.getKey();
+         if (this.tilesBusy.contains(key)) {
+            continue;
+         }
+
          if (!this.settled.contains(key)) {
             this.lacking.remove(key);
          } else if (land.stamp(x(key), z(key)) != tile.getValue()) {

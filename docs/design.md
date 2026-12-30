@@ -514,6 +514,8 @@ Found by a player in one of the game's own worlds: leaves and plants flickered n
 - **Clouds and rain** come after the far land and did not know its depth. Without a pack it is now put into the game's after the translucent land (`FarRender.after`), at 0.07 ms a frame. Packs do this themselves.
 - **Another render distance hid the far land** in worlds where only explored land is shown: it needed 1.3 times as many known chunks as the game shows. Now 150 chunks past the game's own are enough, and it stays until fewer than 50 are left (`Near.wide`).
 - **Chunks saved while playing** (by a higher render distance, or Chunky) were only read when the world was opened again. Tiles with unknown chunks are now looked at every five seconds and read again when the game has written their region file (`BlockLand.stamp`).
+- **Holes after Chunky:** of 4,225 chunks 977 stayed unknown. The game keeps the finished chunks around the player (51 x 51 at render distance 8) in memory and mostly writes them when the world is closed. `SavedChunks` now takes finished chunks from the game's memory first (`ChunkMapAccessor`), then from disk. Checked with Chunky on 1.21.1 and 26.1.2, NeoForge and Fabric, on 26.1.2 NeoForge with C2ME, ScalableLux and wgaccel: all 4,225 known; same blocks as read from disk, a few light values at chunk sides differ.
+- Not ours: closing a world while Chunky still runs can freeze the game at "Saving worlds" (1.21.1 Fabric, 2 of 5 times). The server waits in `ChunkMap.processUnloads` for a chunk that needs the same thread to finish.
 - Not solved: plants of mods that move them by what is below (AronaLayers) stand at their usual height in the far land.
 
 ### Step 7: later

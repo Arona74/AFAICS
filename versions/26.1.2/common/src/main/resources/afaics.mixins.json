@@ -3,6 +3,9 @@
   "minVersion": "0.8",
   "package": "com.afaics.mixin",
   "compatibilityLevel": "${mixin_java}",
+  "mixins": [
+    "ChunkMapAccessor"
+  ],
   "client": [
     "BiomeManagerAccessor",
     "ClientChunkCacheMixin",
