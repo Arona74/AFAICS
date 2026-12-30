@@ -32,7 +32,7 @@ Distant land for Minecraft, out to 57,000 blocks, with or without a shader pack.
 | 1.21.1 | NeoForge 21.1 |
 | 26.1.2 | Fabric, with Fabric API |
 
-It is a client mod: a server does not need it. Your graphics driver has to support OpenGL 4.3 or the same features as extensions. That rules out macOS.
+You need it in your own game. A server does not need it, but can have it too: see [On a server](#on-a-server). Your graphics driver has to support OpenGL 4.3 or the same features as extensions. That rules out macOS.
 
 Optional:
 
@@ -49,7 +49,8 @@ Remove Voxy and Distant Horizons first. With either of them installed, AFAICS sw
 | FreeTerraForged (tried on 1.21.1), singleplayer, with Worldgen Accelerator | All land to 57,000 blocks. Rough land in about half a minute, all details after 2 to 3 minutes |
 | Conquest ReTerraForged (26.1.2), singleplayer, with Worldgen Accelerator | The same, but the furthest land takes about 5 minutes the first time |
 | Any other world, singleplayer | Explored chunks out to about 800 blocks, also those from before you installed the mod |
-| Servers | The chunks you have seen yourself since you installed the mod, out to about 800 blocks |
+| Servers that have AFAICS too | The same land as in singleplayer, see [On a server](#on-a-server) |
+| Other servers | The chunks you have seen yourself since you installed the mod, out to about 800 blocks |
 | The Nether | No far land |
 
 Times are from the test computer, for a first visit.
@@ -84,6 +85,28 @@ If the game runs slowly while land is being made, use fewer threads. To save gra
 
 They are kept in `config/afaics.properties`.
 
+## On a server
+
+Put the same AFAICS jar in the server's `mods` folder, and Worldgen Accelerator if the world is a FreeTerraForged or Conquest ReTerraForged one. Players who have AFAICS then get the far land from the server. Players without it can still join.
+
+- **FreeTerraForged and Conquest ReTerraForged worlds:** all land to 57,000 blocks, also what nobody has explored. In Conquest worlds this is slow: near land takes 2 to 3 minutes, and after 8 minutes 87% of the far land was there.
+- **Other worlds:** the chunks saved on the server, out to about 800 blocks.
+
+Each player's game keeps what it was sent, so the land is back within seconds after joining again. What other players build shows in your far land once you have been near it.
+
+Worlds you open to your friends from your own game (LAN) do not send far land.
+
+The server's owner can change these in `config/afaics-server.properties`, then start the server again:
+
+| Setting | What it does | At first |
+|---|---|---|
+| `on` | Sends far land or not | `true` |
+| `threads` | How many processor threads make it. 0: a quarter of them, 4 at most | 0 |
+| `playerKBps` | The most kilobytes a second to one player | 2048 |
+| `totalKBps` | The most kilobytes a second to all players together | 8192 |
+
+A first visit sends about 60 MB to each player, in Conquest worlds more than 130 MB. While the server is behind with its own work, it makes no far land.
+
 ## Shader packs
 
 A pack has to support Distant Horizons. Tried so far: Complementary Unbound, BSL, Photon, Solas, Bliss, Helian and Mellow. If a pack has no support, no far land is drawn with it and the chat says so.
@@ -98,7 +121,7 @@ A pack has to support Distant Horizons. Tried so far: Complementary Unbound, BSL
 
 ## Files and disk space
 
-Far land is kept in the `afaics` folder of your world, about 100 to 200 MB. For servers it is in `afaics/servers` in the game folder.
+Far land is kept in the `afaics` folder of your world, about 100 to 200 MB. For servers it is in `afaics/servers` in the game folder. A server with AFAICS keeps the far surface in the `afaics-server` folder of its world.
 
 You can delete these folders while the game is closed. Generated land is made again; land on servers comes back when you see it again.
 

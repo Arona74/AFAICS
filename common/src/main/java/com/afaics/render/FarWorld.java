@@ -13,6 +13,8 @@ import com.afaics.near.Halves;
 import com.afaics.near.Names;
 import com.afaics.near.Near;
 import com.afaics.near.SavedChunks;
+import com.afaics.net.RemoteLand;
+import com.afaics.platform.Keys;
 import com.afaics.platform.Mc;
 import com.afaics.surface.Crew;
 import com.afaics.surface.Surface;
@@ -60,6 +62,8 @@ public final class FarWorld {
    private final Crew crew;
    private volatile Surface surface;
    private volatile FarLand land;
+   /** What a server gives: the land, or, without a surface, its saved chunks. */
+   private volatile RemoteLand remote;
    private final Path folder;
    private final Names names;
    private FineTiles fine;
@@ -77,11 +81,11 @@ public final class FarWorld {
       this.looks = new BlockLooks(names, COLOURS);
       this.near = new Near(folder, names, this.looks);
       this.taking = new Taking(level, this.near);
-      this.crew = new Crew(Settings.crew(), thread -> this.work(own, thread), this::end);
+      this.crew = new Crew(Settings.crew(), own == null ? 16 : 0, thread -> this.work(own, level, thread), this::end);
    }
 
    /** One piece of work for one of the threads. */
-   private boolean work(ServerLevel own, int thread) {
+   private boolean work(ServerLevel own, ClientLevel level, int thread) {
       if (!this.opened) {
          if (thread != 0) {
             return false;
@@ -90,8 +94,14 @@ public final class FarWorld {
          FarLand land = null;
          BlockLand saved = null;
          try {
-            land = own == null ? null : FarLands.open(own);
-            saved = own == null || land != null ? null : new SavedChunks(own);
+            if (own == null) {
+               this.remote = RemoteLand.open(Keys.name(level.dimension()), level.registryAccess());
+               land = this.remote != null && this.remote.surface() ? this.remote : null;
+               saved = this.remote == null || land != null ? null : this.remote.blocks();
+            } else {
+               land = FarLands.open(own);
+               saved = land != null ? null : new SavedChunks(own);
+            }
          } catch (RuntimeException | LinkageError failure) {
             Afaics.LOG.error("The far land of this world could not be opened: only chunks seen before are shown", failure);
          }
@@ -122,7 +132,8 @@ public final class FarWorld {
       }
 
       Surface surface = this.surface;
-      boolean ready = this.land == null || this.land.ready();
+      RemoteLand remote = this.remote;
+      boolean ready = remote != null ? remote.ready() : this.land == null || this.land.ready();
       boolean sweep = this.land != null && this.land.sweep() && this.crew.size() >= 4;
       // Rough land everywhere, then the nearest blocks while others make the finer surface under and behind them.
       if (surface != null && (surface.renew() || surface.load() || ready && surface.make(3, false)) || this.near.quick()) {
@@ -149,6 +160,11 @@ public final class FarWorld {
    /** The threads have stopped. */
    private void end() {
       try {
+         if (this.remote != null) {
+            Afaics.LOG.info("{}", this.remote.report());
+            this.remote.close();
+         }
+
          if (this.land != null) {
             this.land.close();
          }
@@ -225,7 +241,7 @@ public final class FarWorld {
             IntegratedServer server = REMOTE ? null : game.getSingleplayerServer();
             Path root = server == null ? remote(game) : server.getWorldPath(LevelResource.ROOT).resolve("afaics");
             if (root != null) {
-               String[] name = Mc.name(level.dimension()).split(":", 2);
+               String[] name = Keys.name(level.dimension()).split(":", 2);
                root = root.toAbsolutePath().normalize();
                pending = root.resolve(name[0]).resolve(name[1]).normalize();
                // (A server names its dimensions: "..:../.." must not lead out of the folder.)

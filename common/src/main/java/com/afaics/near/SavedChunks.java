@@ -3,7 +3,7 @@ package com.afaics.near;
 import com.afaics.Afaics;
 import com.afaics.api.BlockLand;
 import com.afaics.api.BlockTile;
-import com.afaics.platform.Mc;
+import com.afaics.platform.Keys;
 import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.ByteBuffer;
@@ -114,7 +114,7 @@ public final class SavedChunks implements BlockLand {
    }
 
    private void chunk(BlockTile tile, int x, int z, CompoundTag chunk) {
-      if (!"minecraft:full".equals(Mc.text(chunk.get("Status"))) || Mc.number(chunk.get("DataVersion")) < OLDEST || !(chunk.get("sections") instanceof ListTag sections)) {
+      if (!"minecraft:full".equals(Keys.text(chunk.get("Status"))) || Keys.number(chunk.get("DataVersion")) < OLDEST || !(chunk.get("sections") instanceof ListTag sections)) {
          return;
       }
 
@@ -137,7 +137,7 @@ public final class SavedChunks implements BlockLand {
       int last = Integer.MIN_VALUE;
       for (int i = 0; i < sections.size(); i++) {
          if (sections.get(i) instanceof CompoundTag section) {
-            int y = Mc.number(section.get("Y"));
+            int y = Keys.number(section.get("Y"));
             if (section.get("block_states") instanceof CompoundTag && y * 16 >= bottom && y < 512) {
                // Far under the lowest top, where no light comes: not needed.
                if (sky && !(section.get("SkyLight") instanceof ByteArrayTag) && (y + 1) * 16 < lowest - 128) {
@@ -163,7 +163,7 @@ public final class SavedChunks implements BlockLand {
             CompoundTag states = (CompoundTag)section.get("block_states");
             fill(blocks, states, 4, entry -> tile.block(NbtUtils.readBlockState(this.blocks, (CompoundTag)entry)));
             if (section.get("biomes") instanceof CompoundTag biomes) {
-               fill(places, biomes, 1, entry -> tile.biome(this.biome(Mc.text(entry))));
+               fill(places, biomes, 1, entry -> tile.biome(this.biome(Keys.text(entry))));
             }
 
             light = section.get("SkyLight") instanceof ByteArrayTag stored && stored.getAsByteArray().length == 2048 ? stored.getAsByteArray() : null;
@@ -183,7 +183,7 @@ public final class SavedChunks implements BlockLand {
    }
 
    private Holder<Biome> biome(String name) {
-      Optional<Holder.Reference<Biome>> biome = this.biomes.get(Mc.biome(name));
+      Optional<Holder.Reference<Biome>> biome = this.biomes.get(Keys.biome(name));
       return biome.isPresent() ? biome.get() : this.biomes.listElements().findFirst().orElseThrow();
    }
 

@@ -1,6 +1,8 @@
 package com.afaics.fabric;
 
 import com.afaics.Afaics;
+import com.afaics.net.Link;
+import com.afaics.net.RemoteLand;
 import com.afaics.render.FarWorld;
 import com.afaics.render.Progress;
 import com.afaics.render.SettingsPage;
@@ -11,6 +13,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
 import net.fabricmc.fabric.api.resource.v1.reloader.ResourceReloaderKeys;
@@ -39,6 +42,15 @@ public final class AfaicsFabric implements ClientModInitializer {
          if (line != null) {
             graphics.text(Minecraft.getInstance().font, line, 4, 4, 0xFFFFFFFF);
          }
+      });
+      ClientPlayNetworking.registerGlobalReceiver(AfaicsLink.Payload.TYPE, (payload, context) -> RemoteLand.receive(payload.data()));
+      Link.toServer(data -> {
+         if (!ClientPlayNetworking.canSend(AfaicsLink.Payload.TYPE)) {
+            return false;
+         }
+
+         ClientPlayNetworking.send(new AfaicsLink.Payload(data));
+         return true;
       });
       Identifier colours = Identifier.fromNamespaceAndPath(Afaics.ID, "colours");
       ResourceLoader resources = ResourceLoader.get(PackType.CLIENT_RESOURCES);

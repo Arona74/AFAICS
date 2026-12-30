@@ -229,7 +229,7 @@ public final class FarTiles {
          return null;
       }
 
-      SurfaceTile tile = this.unpack(kept.packed(), level, x, z);
+      SurfaceTile tile = unpack(kept.packed(), level, x, z, this::kind);
       if (CHECKED && tile == null) {
          Afaics.LOG.error("CHECK tile {} {} of level {} cannot be read", x, z, level);
       }
@@ -244,9 +244,9 @@ public final class FarTiles {
    }
 
    public void write(int level, int x, int z, SurfaceTile tile) {
-      byte[] packed = this.pack(tile);
+      byte[] packed = pack(tile, this.numbers(tile.kinds(), tile.exact));
       if (CHECKED) {
-         this.check(tile, this.unpack(packed, level, x, z));
+         this.check(tile, unpack(packed, level, x, z, this::kind));
       }
 
       this.store.write(column(level, x), z, new Store.Kept(packed, Chunk.GENERATED, this.version));
@@ -255,8 +255,8 @@ public final class FarTiles {
       this.save(false);
    }
 
-   private byte[] pack(SurfaceTile tile) {
-      int[] kinds = this.numbers(tile.kinds(), tile.exact);
+   /** kinds: the number of each of its kinds. */
+   public static byte[] pack(SurfaceTile tile, int[] kinds) {
       boolean trees = tile.cover() != null;
       ByteBuffer out = ByteBuffer.allocate(2 + kinds.length * 4 + ALL * 2 + POINTS * (2 + 1 + 2 * SurfaceTile.MIX + 2));
       out.put((byte)((tile.exact ? 1 : 0) | (trees ? 2 : 0))).put((byte)kinds.length);
@@ -320,7 +320,8 @@ public final class FarTiles {
       }
    }
 
-   private SurfaceTile unpack(byte[] packed, int level, int x, int z) {
+   /** Null: it cannot be read, or one of its kinds is not known. */
+   public static SurfaceTile unpack(byte[] packed, int level, int x, int z, java.util.function.IntFunction<GroundKind> kinds) {
       Inflater inflater = new Inflater(true);
       try {
          byte[] data = new byte[ByteBuffer.wrap(packed).getInt()];
@@ -336,7 +337,7 @@ public final class FarTiles {
          tile.exact = (flags & 1) != 0;
          int count = in.get() & 255;
          for (int k = 0; k < count; k++) {
-            GroundKind kind = this.kind(in.getInt());
+            GroundKind kind = kinds.apply(in.getInt());
             if (kind == null) {
                // (The game stopped before the kinds were written.)
                return null;

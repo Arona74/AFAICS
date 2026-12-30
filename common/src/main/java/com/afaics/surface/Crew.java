@@ -12,15 +12,23 @@ public final class Crew {
 
    private final Thread[] threads;
    private volatile boolean closed;
+   private final int size;
+   /** One for each that works: the others wait for a server's answer. */
+   private final java.util.concurrent.Semaphore working;
+   private static final ThreadLocal<Crew> OF = new ThreadLocal<>();
 
-   /** end: run once all threads have stopped, on the last one's. */
-   public Crew(int threads, Job job, Runnable end) {
+   /** size: how many work at once; waiting: threads more, for {@link #waits}; end: run once all have stopped, on the last one's. */
+   public Crew(int size, int waiting, Job job, Runnable end) {
+      this.size = size;
+      this.working = new java.util.concurrent.Semaphore(size);
+      int threads = size + waiting;
       this.threads = new Thread[threads];
       java.util.concurrent.atomic.AtomicInteger left = new java.util.concurrent.atomic.AtomicInteger(threads);
       for (int t = 0; t < threads; t++) {
          int number = t;
          this.threads[t] = new Thread(() -> {
             try {
+               OF.set(this);
                this.work(number, job);
             } finally {
                if (left.decrementAndGet() == 0) {
@@ -43,7 +51,15 @@ public final class Crew {
       int failures = 0;
       while (!this.closed) {
          try {
-            if (!job.run(number)) {
+            this.working.acquire();
+            boolean any;
+            try {
+               any = job.run(number);
+            } finally {
+               this.working.release();
+            }
+
+            if (!any) {
                Thread.sleep(10L);
             }
          } catch (InterruptedException | java.util.concurrent.CancellationException closing) {
@@ -56,8 +72,24 @@ public final class Crew {
       }
    }
 
+   /** How many work at once. */
    public int size() {
-      return this.threads.length;
+      return this.size;
+   }
+
+   /** Waits, and another thread of the crew may work meanwhile. */
+   public static <T> T waits(java.util.concurrent.Callable<T> wait) throws Exception {
+      Crew crew = OF.get();
+      if (crew == null) {
+         return wait.call();
+      }
+
+      crew.working.release();
+      try {
+         return wait.call();
+      } finally {
+         crew.working.acquireUninterruptibly();
+      }
    }
 
    /** They finish what they are at and stop. */

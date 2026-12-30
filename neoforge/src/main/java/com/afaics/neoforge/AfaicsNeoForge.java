@@ -1,6 +1,7 @@
 package com.afaics.neoforge;
 
 import com.afaics.Afaics;
+import com.afaics.net.Link;
 import com.afaics.render.FarWorld;
 import com.afaics.render.Progress;
 import com.afaics.render.SettingsPage;
@@ -47,6 +48,15 @@ public final class AfaicsNeoForge {
          }
       }));
       NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> FarWorld.tick());
+      Link.toServer(data -> {
+         var connection = Minecraft.getInstance().getConnection();
+         if (connection == null || !connection.hasChannel(AfaicsLink.Payload.TYPE)) {
+            return false;
+         }
+
+         connection.send(new AfaicsLink.Payload(data));
+         return true;
+      });
       bus.addListener(RegisterClientReloadListenersEvent.class, event -> event.registerReloadListener(
          (barrier, resources, preparing, applying, prepare, apply) -> FarWorld.texturesGo(prepare).thenCompose(barrier::wait).thenRunAsync(FarWorld::repaint, apply)));
 

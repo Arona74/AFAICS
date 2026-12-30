@@ -5,8 +5,11 @@
   "name": "AFAICS",
   "description": "As Far As I Can See: distant land, with or without a shader pack.",
   "license": "MIT",
-  "environment": "client",
+  "environment": "*",
   "entrypoints": {
+    "main": [
+      "com.afaics.fabric.AfaicsLink"
+    ],
     "client": [
       "com.afaics.fabric.AfaicsFabric"
     ],

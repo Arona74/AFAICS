@@ -150,28 +150,9 @@ public final class Mc {
       }
    }
 
-   public static ResourceKey<Biome> biome(String name) {
-      return ResourceKey.create(Registries.BIOME, Identifier.parse(name));
-   }
-
    /** In the player's chat. */
    public static void say(net.minecraft.network.chat.Component line) {
       Minecraft.getInstance().gui.getChat().addClientSystemMessage(line);
-   }
-
-   /** Empty: it is no text. */
-   public static String text(net.minecraft.nbt.Tag tag) {
-      return tag instanceof net.minecraft.nbt.StringTag ? tag.asString().orElse("") : "";
-   }
-
-   /** 0: it is no number. */
-   public static int number(net.minecraft.nbt.Tag tag) {
-      return tag instanceof net.minecraft.nbt.NumericTag number ? number.intValue() : 0;
-   }
-
-   /** "minecraft:plains". */
-   public static String name(ResourceKey<?> key) {
-      return key.identifier().toString();
    }
 
    /** The game's picture. */

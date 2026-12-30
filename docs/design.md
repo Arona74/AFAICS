@@ -402,7 +402,27 @@ The crash of Conquest of the Birds and the shader error of Helian in the Nether 
 
 ### Step 6: servers
 
-- Land sent by priority with a bandwidth limit, starting from wgaccel's existing channel.
+- Built on 30 December 2026, not yet seen in game by the user.
+- **The player's game asks, the server answers.** `net/RemoteLand` stands where the world's own land stands in singleplayer: it passes each question on and waits. So order, meshes, storage on disk and drawing are the same code, and the nearest land comes first without the server knowing about priority. 16 questions are open at most.
+- **The server** (`net/FarServer`, `net/ServerLand`) answers the players in turn with a few threads, sends with a limit for each player and for all, and waits while its ticks take over 45 ms. It refuses land too far from the player. wgaccel needs no change: its land source also works on a server.
+- **Its own channel** (`afaics:land`), not wgaccel's: servers without wgaccel send their saved chunks.
+- **Kinds are sent as names and block numbers**, never as colours.
+- **Blocks nobody can see** are sent as the block beside them (`net/SentBlocks`): smaller, and ores stay secret.
+- **Kept on the server:** the surface, on disk. Blocks only 5 minutes in memory (64 MB).
+
+First visit with an empty disk, server and game on the same computer, 4 server threads:
+
+| World | Near land there | All land there | Sent | After joining again |
+|---|---|---|---|---|
+| FreeTerraForged, 1.21.1 NeoForge | not noted | 66 s (singleplayer: 51 s) | 61 MB | 2.3 to 4.6 s |
+| Conquest ReTerraForged, 26.1.2 Fabric | 137 s | 87% after 480 s, not run to the end | 133 MB | near land 3.3 s |
+| The game's own, saved chunks, 26.1.2 Fabric | about 3 s | (only near land) | 2.9 MB | passed |
+
+In the FreeTerraForged world the number of block faces was within 0.1% of singleplayer.
+
+Teleporting 40,000 blocks away and back three times and visiting the End while land was coming (FreeTerraForged, 1.21.1): all of it was there 45 s after returning, nothing missing and no errors, also after joining again.
+
+**Still open:** a second player in a Conquest world gets no faster start (7% after 60 s): blocks come first, and those are made again. Sending the surface the server has stored before making blocks would help. No land from a game opened to LAN. Changes other players make show only once seen. Not tried: a real network, several players at once.
 
 ### Step 7: later
 

@@ -54,6 +54,11 @@ public final class SetupTest {
 
    private static void steps(Minecraft game) {
       if (SERVER != null) {
+         // (LIMIT: this many seconds, a line and a picture every 10.)
+         for (int i = 10; i < Integer.getInteger("afaics.limit", 0); i += 10) {
+            step("server" + i, 10, () -> { });
+         }
+
          step("server", 12, () -> { });
          step("server-again", 12, () -> {
             TestGame.leave(game);
@@ -62,13 +67,26 @@ public final class SetupTest {
          return;
       }
 
-      if (EXPLORE) {
+      if (EXPLORE && Integer.getInteger("afaics.limit", 0) == 0) {
          for (int i = 0; i < 5; i++) {
             int x = i * 250;
             step("explore" + x, 9, () -> go(game, Level.OVERWORLD, x, 200, 0));
          }
 
          step("explore-end", 9, () -> go(game, Level.END, 0, 120, 0));
+         return;
+      }
+
+      if (Boolean.getBoolean("afaics.explore") && Integer.getInteger("afaics.limit", 0) > 0) {
+         // As the server's test, to compare: from the same place, a line and a picture every 10 seconds.
+         step("start", 5, () -> go(game, Level.OVERWORLD, 0, 230, 0));
+         for (int i = 10; i <= Integer.getInteger("afaics.limit"); i += 10) {
+            step("alone" + i, 10, () -> {
+               game.player.setYRot(0);
+               game.player.setXRot(15);
+            });
+         }
+
          return;
       }
 

@@ -50,6 +50,18 @@ WORLD=setup RUN=run-bare ./run-test.sh none
 
 This changes the window's size, goes to the Nether, the End and back, loads a shader pack (with Iris) and the textures, opens the settings, changes them and joins again, with whatever mods are in `run-bare/mods`. The pictures are in `afaics-test/setup`. `EXPLORE=true OFF=1` first makes some explored land without this mod; `REMOTE=true` acts as if the world were on a server.
 
+## Checking a server
+
+Start a server with the mod (and what its world needs), in offline mode, then:
+
+```
+SERVER=localhost:25565 WORLD=setup LIMIT=120 ./run-test.sh none 300
+```
+
+The game joins, writes how much land is there and takes a picture every 10 seconds for `LIMIT` seconds, then joins again. The pictures and the last lines are called `server` and `server-again`. To compare with singleplayer, `EXPLORE=true LIMIT=120` instead of `SERVER=…` does the same in a world of its own.
+
+Delete the game folder's `afaics/servers` before a first visit, and the server world's `afaics-server` too for a server that has nothing yet.
+
 ## Making land for it
 
 A mod can make far land for its worlds: register a `FarLands.Source` (package `com.afaics.api`). It fills tiles with heights, water and kinds of ground. For the blocks near by, `FarLand.blocks()` returns a `BlockLand`, which fills groups of 8 × 8 chunks. The large blocks come from `FarLand.exact(tile, blocks)`, which gives the exact surface and all blocks of the same place in one go. If your land works out large pieces of country at once and keeps only a few, return true from `FarLand.sweep()`: far tiles are then asked one direction after the other.

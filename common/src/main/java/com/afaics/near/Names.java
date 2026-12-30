@@ -1,7 +1,7 @@
 package com.afaics.near;
 
 import com.afaics.Afaics;
-import com.afaics.platform.Mc;
+import com.afaics.platform.Keys;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -66,7 +66,7 @@ public final class Names {
             this.states[this.count] = state;
             this.numbers.putIfAbsent(state, this.count++);
          } else {
-            Holder<Biome> biome = known.get(Mc.biome(name)).<Holder<Biome>>map(b -> b).orElse(null);
+            Holder<Biome> biome = known.get(Keys.biome(name)).<Holder<Biome>>map(b -> b).orElse(null);
             lost += biome == null ? 1 : 0;
             this.biomeNames.put(name, biomes.size());
             biomes.add(biome != null ? biome : known.listElements().findFirst().orElseThrow());
@@ -113,7 +113,7 @@ public final class Names {
       }
 
       synchronized (this) {
-         String name = biome.unwrapKey().map(Mc::name).orElse("minecraft:plains");
+         String name = biome.unwrapKey().map(Keys::name).orElse("minecraft:plains");
          int number = this.biomeNames.computeIfAbsent(name, key -> {
             List<Holder<Biome>> more = new ArrayList<>(this.biomes);
             more.add(biome);
