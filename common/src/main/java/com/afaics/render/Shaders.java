@@ -52,7 +52,8 @@ public final class Shaders {
       uniform usampler2D afaicsMask;
       uniform ivec2 afaicsCamera;
       uniform vec2 afaicsWithin;
-      uniform float afaicsGame;
+      // The sections the game draws, lowest and highest.
+      uniform ivec2 afaicsGame;
       uniform vec2 afaicsOver;
       uniform vec2 afaicsSink;
       // The quality: points to where the finest level and the others begin to change and where they have; blocks to the large ones.
@@ -104,12 +105,11 @@ public final class Shaders {
           float edge = positive * float(unit);
           vec2 middle = vec2(((first.xz >> 4) << 4) + 8 - afaicsCamera) - afaicsWithin;
           uint map = afaicsMap(first.xz);
-          float low = float(first.y) + afaicsOffset.y;
           afaicsUp = vec3(0.0, 1.0, 0.0);
           afaicsMaterial = solid ? int(look.x >> 24 & 15u) : 12;
           afaicsShown = vec4(0.0);
           afaicsPlace = vec3(0.0);
-          if ((map & 1u) != 0u && max(abs(low), abs(low + float(size.y))) < afaicsGame) {
+          if ((map & 1u) != 0u && first.y >> 4 >= afaicsGame.x && first.y + (side == 2 || side == 3 ? 0 : size.y - 1) >> 4 <= afaicsGame.y) {
               return;
           }
           // Small and large blocks change over by squares of 32.
@@ -359,7 +359,7 @@ public final class Shaders {
       GL20C.glUniform1i(GL20C.glGetUniformLocation(program, "afaicsKind"), 0);
       GL20C.glUniform3f(GL20C.glGetUniformLocation(program, "afaicsOffset"), x, y, z);
       GL20C.glUniform1f(GL20C.glGetUniformLocation(program, "afaicsHole"), FarView.hole());
-      GL20C.glUniform1f(GL20C.glGetUniformLocation(program, "afaicsGame"), FarView.whole());
+      GL20C.glUniform2i(GL20C.glGetUniformLocation(program, "afaicsGame"), FarView.section(false, -y), FarView.section(true, -y));
       GL20C.glUniform2f(GL20C.glGetUniformLocation(program, "afaicsOver"), moved != null ? moved[0] : quality.sinks(), moved != null ? moved[1] : quality.near());
       GL20C.glUniform4f(GL20C.glGetUniformLocation(program, "afaicsShape"), reach - 44, reach * 9 / 14, reach, quality.change());
       GL20C.glUniform2f(GL20C.glGetUniformLocation(program, "afaicsBend"), FarView.flat() * FarView.flat(), (float)FarView.bend());

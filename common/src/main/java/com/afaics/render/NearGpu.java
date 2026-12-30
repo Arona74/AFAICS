@@ -409,7 +409,8 @@ final class NearGpu {
       }
 
       ClientLevel level = Minecraft.getInstance().level;
-      int reach = Minecraft.getInstance().options.getEffectiveRenderDistance();
+      // (Sodium: one more for the last block before the next chunk.)
+      int reach = Minecraft.getInstance().options.getEffectiveRenderDistance() + 1;
       // What the game had at the place left behind says nothing about the next visit.
       for (int z = this.readyZ - this.readyReach; z <= this.readyZ + this.readyReach && (middleX != this.readyX || middleZ != this.readyZ || reach != this.readyReach); z++) {
          for (int x = this.readyX - this.readyReach; x <= this.readyX + this.readyReach; x++) {
@@ -422,9 +423,6 @@ final class NearGpu {
       this.readyX = middleX;
       this.readyZ = middleZ;
       this.readyReach = reach;
-      double most = FarView.whole();
-      // With a pack the whole chunk has to be inside, not only its nearest corner.
-      int all = FarRender.packed() ? 16 : 0;
       int[] before = this.games.toIntArray();
       for (int at : before) {
          this.map[at] &= ~GAME;
@@ -440,9 +438,7 @@ final class NearGpu {
                continue;
             }
 
-            double x = Math.max(Math.max(cx * 16.0 + all - cameraX, cameraX - (cx + 1) * 16.0 + all), 0);
-            double z = Math.max(Math.max(cz * 16.0 + all - cameraZ, cameraZ - (cz + 1) * 16.0 + all), 0);
-            boolean within = x * x + z * z < most * most;
+            boolean within = FarView.drawn(cx, cz, cameraX, cameraZ);
             // Those not ready at every frame: faces made anew forget it, and ours would show through the game's leaves until then.
             if ((cx + cz * 3 & 7) == this.turn || within && !this.ready[at]) {
                this.ready[at] = this.ready(level, cx, cz);
@@ -465,12 +461,28 @@ final class NearGpu {
       this.lostZ = cameraZ;
    }
 
+   /** Whether this chunk is left to the game in this frame. (The map repeats: only for chunks nearer than half of it.) */
+   boolean games(int chunkX, int chunkZ) {
+      return Math.abs(chunkX - this.readyX) <= this.readyReach && Math.abs(chunkZ - this.readyZ) <= this.readyReach && (this.map[at(chunkX, chunkZ)] & GAME) != 0;
+   }
+
+   /** Whether the chunk's water is drawn in its own place, by the game or as blocks not yet sinking into the surface. */
+   boolean water(int chunkX, int chunkZ) {
+      double dx = chunkX * 16 + 8 - this.cameraX;
+      double dz = chunkZ * 16 + 8 - this.cameraZ;
+      double most = (Shaders.moved != null ? Shaders.moved[0] : Math.min(this.world.quality.change(), this.world.quality.sinks())) - 48;
+      return most > 0 && dx * dx + dz * dz < most * most && (this.map[at(chunkX, chunkZ)] & BLOCKS) != 0 || this.games(chunkX, chunkZ);
+   }
+
    /** Whether the game shows this chunk itself. */
    boolean game(int x, int z) {
-      // (It draws all that begin within its distance. Packs thin their last ones out: those count by their middle.)
-      double half = FarRender.packed() ? 0 : 8;
-      double dx = Math.max(Math.abs(x * 16 + 8 - this.cameraX) - half, 0);
-      double dz = Math.max(Math.abs(z * 16 + 8 - this.cameraZ) - half, 0);
+      if (!FarRender.packed()) {
+         return this.games(x, z);
+      }
+
+      // Packs thin their last ones out: those count by their middle.
+      double dx = x * 16 + 8 - this.cameraX;
+      double dz = z * 16 + 8 - this.cameraZ;
       double most = FarView.game();
       return this.ready[at(x, z)] && dx * dx + dz * dz < most * most && (this.map[at(x, z)] & BLOCKS) != 0;
    }
@@ -527,7 +539,8 @@ final class NearGpu {
       this.bases.clear();
       this.faces = 0;
       FrustumIntersection seen = new FrustumIntersection(projection.mul(view, new Matrix4f()), false);
-      double height = FarView.whole();
+      int lowest = FarView.section(false, cameraY);
+      int highest = FarView.section(true, cameraY);
       com.afaics.Quality quality = this.world.quality;
       List<Section> wet = new ArrayList<>();
       for (Cell cell : this.order) {
@@ -553,7 +566,7 @@ final class NearGpu {
          float most = (float)FarView.most(x, z, x + size, z + size);
          float low = (float)(cell.sections[0].y * (double)size - cameraY);
          float high = (float)((cell.sections[cell.sections.length - 1].y + 1) * (double)size - cameraY);
-         if (other || cell.distance > (cell.half == 0 ? quality.near() : Shaders.sink(1)) || covered && Math.abs(low) < height && Math.abs(high) < height
+         if (other || cell.distance > (cell.half == 0 ? quality.near() : Shaders.sink(1)) || covered && cell.sections[0].y * size >> 4 >= lowest && ((cell.sections[cell.sections.length - 1].y + 1) * size >> 4) - 1 <= highest
             || !seen.testAab(x, low - most - 8, z, x + size, high - least + 8, z + size)) {
             continue;
          }

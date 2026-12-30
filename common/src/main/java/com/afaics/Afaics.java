@@ -60,6 +60,24 @@ public final class Afaics {
       return iris;
    }
 
+   /** Whether Sodium draws the game's chunks. */
+   public static boolean sodium() {
+      return Sodium.THERE;
+   }
+
+   private static final class Sodium {
+      static final boolean THERE = there();
+
+      private static boolean there() {
+         try {
+            Class.forName("net.caffeinemc.mods.sodium.api.config.ConfigEntryPoint", false, Afaics.class.getClassLoader());
+            return true;
+         } catch (ClassNotFoundException | LinkageError none) {
+            return false;
+         }
+      }
+   }
+
    /** The mod that keeps ours off, or null. */
    public static String other() {
       return other;

@@ -132,6 +132,18 @@ public final class SetupTest {
       // Time for the smooth land and the horizon, from the ground's height and from high above.
       step("land", 45, () -> { });
       step("high", 4, () -> go(game, Level.OVERWORLD, 0, 500, 0));
+      // Down on the water at the game's last chunks: no strip along them.
+      step("water-uncut", 10, () -> {
+         FarRender.cut = false;
+         game.options.renderDistance().set(4);
+         game.options.broadcastOptions();
+         go(game, Level.OVERWORLD, 90, 95, 40, 30);
+      });
+      step("water", 1, () -> FarRender.cut = true);
+      step("water-back", 1, () -> {
+         game.options.renderDistance().set(Integer.getInteger("afaics.distance", 12));
+         game.options.broadcastOptions();
+      });
       // Blocks change all around: the game's own chunks must stay the game's ("taken back" in the log).
       step("changes", 6, () -> { });
       // A wall at the game's edge: clouds must not show through it.
@@ -363,6 +375,10 @@ public final class SetupTest {
    }
 
    private static void go(Minecraft game, ResourceKey<Level> to, double x, double y, double z) {
+      go(game, to, x, y, z, 12);
+   }
+
+   private static void go(Minecraft game, ResourceKey<Level> to, double x, double y, double z, float down) {
       var server = game.getSingleplayerServer();
       var id = game.player.getUUID();
       server.execute(() -> {
@@ -371,7 +387,7 @@ public final class SetupTest {
          TestGame.sky(server, 4000, false);
          player.setGameMode(GameType.CREATIVE);
          player.getAbilities().flying = true;
-         TestGame.go(player, to, x, y, z, 270, 12);
+         TestGame.go(player, to, x, y, z, 270, down);
          player.getAbilities().flying = true;
          player.onUpdateAbilities();
       });
@@ -393,16 +409,7 @@ public final class SetupTest {
       TestGame.press(buttons.get(screen instanceof BackupConfirmScreen ? 1 : 0));
    }
 
-   private static final boolean SODIUM = sodium();
-
-   private static boolean sodium() {
-      try {
-         Class.forName("net.caffeinemc.mods.sodium.api.config.ConfigEntryPoint", false, SetupTest.class.getClassLoader());
-         return true;
-      } catch (ClassNotFoundException | LinkageError none) {
-         return false;
-      }
-   }
+   private static final boolean SODIUM = Afaics.sodium();
 
    /** Apart, for Sodium's classes: our page there, and values changed as its Apply button does. */
    private static final class Sodium {

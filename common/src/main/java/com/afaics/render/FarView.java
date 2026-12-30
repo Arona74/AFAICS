@@ -1,8 +1,10 @@
 package com.afaics.render;
 
+import com.afaics.Afaics;
 import com.afaics.Settings;
 import com.afaics.platform.Mc;
 import net.minecraft.client.Minecraft;
+import net.minecraft.server.level.ChunkTrackingView;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 
@@ -37,11 +39,42 @@ public final class FarView {
    }
 
    /**
-    * How far the game's chunks are whole, in blocks, across as well as up: packs thin them out towards the edge of the
-    * view, for the far land behind to show. (Packs also hide the far land where they do not want it yet.)
+    * How far the game's chunks are whole with a pack, in blocks, across as well as up: packs thin them out towards the edge
+    * of the view, for the far land behind to show. (Packs also hide the far land where they do not want it yet.)
     */
-   static float whole() {
-      return FarRender.packed() ? game() * 0.62F : game() - 2;
+   private static float whole() {
+      return game() * 0.62F;
+   }
+
+   /**
+    * Whether the game draws this chunk, by its own rule or Sodium's, if it has it; with a pack: whether it is whole. Exactly
+    * these: where both draw water one looks through two layers, where neither does into a hole.
+    */
+   static boolean drawn(int chunkX, int chunkZ, double cameraX, double cameraZ) {
+      if (!FarRender.packed() && !Afaics.sodium()) {
+         return ChunkTrackingView.isInViewDistance((int)Math.floor(cameraX / 16), (int)Math.floor(cameraZ / 16), Minecraft.getInstance().options.getEffectiveRenderDistance(), chunkX, chunkZ);
+      }
+
+      // A pack's whole chunk has to be inside, not only its nearest corner. Sodium takes chunks as a block larger all around.
+      double more = FarRender.packed() ? 16 : -1;
+      double most = FarRender.packed() ? whole() : game();
+      double x = Math.max(Math.max(chunkX * 16.0 + more - cameraX, cameraX - (chunkX + 1) * 16.0 + more), 0);
+      double z = Math.max(Math.max(chunkZ * 16.0 + more - cameraZ, cameraZ - (chunkZ + 1) * 16.0 + more), 0);
+      return x * x + z * z < most * most;
+   }
+
+   /** The lowest section it draws of its chunks, or the highest. */
+   static int section(boolean highest, double cameraY) {
+      if (FarRender.packed()) {
+         return highest ? (int)Math.floor((cameraY + whole()) / 16) - 1 : (int)Math.ceil((cameraY - whole()) / 16);
+      }
+
+      if (!Afaics.sodium()) {
+         int reach = Minecraft.getInstance().options.getEffectiveRenderDistance();
+         return (int)Math.floor(cameraY / 16) + (highest ? reach : -reach);
+      }
+
+      return highest ? (int)Math.ceil((cameraY + game() + 1) / 16) - 1 : (int)Math.floor((cameraY - game() - 1) / 16);
    }
 
    /** Blocks around the camera where the game's own chunks are. */

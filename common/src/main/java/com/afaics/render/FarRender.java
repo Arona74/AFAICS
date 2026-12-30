@@ -24,6 +24,8 @@ public final class FarRender {
 
    /** Tests only: the plants past the game's chunks. */
    public static boolean grass = true;
+   /** Tests only: the surface's water is left out where there is other water. */
+   public static boolean cut = true;
    private static final boolean TEST_LAND = "land".equals(System.getProperty("afaics.world"));
    private static final OwnPass OWN = new OwnPass();
    private static DepthTexture depth;
@@ -266,7 +268,7 @@ public final class FarRender {
                world.nearGpu.bindMap();
                world.nearGpu.draw(wet, x, z);
                if (surface != null) {
-                  surfaceGpu.draw(wet);
+                  surfaceGpu.draw(wet, world.nearGpu);
                }
             }
          }

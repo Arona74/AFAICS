@@ -27,6 +27,9 @@ import org.lwjgl.opengl.GL33C;
  */
 final class SurfaceGpu {
    private static final int CELLS = SurfaceTile.CELLS;
+   /** A chunk's side in cells of the finest level, a tile's in chunks. */
+   private static final int CHUNK = 16 / Levels.spacing(0);
+   private static final int CHUNKS = CELLS / CHUNK;
    /** Tiles sent a frame at most: 16 KB each. */
    private static final int SENT = 48;
    private static final int[] INNER = {GL30C.GL_RG16, GL31C.GL_RG16_SNORM, GL11C.GL_RGBA8, GL11C.GL_RGBA8};
@@ -41,6 +44,11 @@ final class SurfaceGpu {
    /** Where each tile to draw is seen from the camera, its first point and its level: 5 numbers. */
    private ByteBuffer land = ByteBuffer.allocateDirect(4096 * 20).order(ByteOrder.nativeOrder());
    private ByteBuffer wet = ByteBuffer.allocateDirect(4096 * 20).order(ByteOrder.nativeOrder());
+   /** The finest level's tiles with water: their first chunk (x, z) and their place in the list. */
+   private final java.util.List<int[]> fineWet = new java.util.ArrayList<>();
+   /** Of one tile: the pieces of its triangles to draw. */
+   private final IntBuffer pieceCounts = org.lwjgl.BufferUtils.createIntBuffer(CHUNKS * CHUNKS);
+   private final org.lwjgl.PointerBuffer pieceStarts = org.lwjgl.BufferUtils.createPointerBuffer(CHUNKS * CHUNKS);
 
    final int levels;
    /** A side of each. */
@@ -76,8 +84,11 @@ final class SurfaceGpu {
       GL20C.glVertexAttribPointer(0, 3, GL11C.GL_UNSIGNED_BYTE, false, 4, 0L);
       GL20C.glEnableVertexAttribArray(0);
       IntBuffer indices = ByteBuffer.allocateDirect(CELLS * CELLS * 24).order(ByteOrder.nativeOrder()).asIntBuffer();
-      for (int z = 0; z < CELLS; z++) {
-         for (int x = 0; x < CELLS; x++) {
+      // Chunk after chunk (of the finest level), so that single ones can be left out.
+      for (int c = 0; c < CHUNKS * CHUNKS; c++) {
+         for (int i = 0; i < CHUNK * CHUNK; i++) {
+            int x = c % CHUNKS * CHUNK + i % CHUNK;
+            int z = c / CHUNKS * CHUNK + i / CHUNK;
             // Cut from the first corner to the opposite one: the shader takes a finer point in the middle from those two.
             int a = z * (CELLS + 1) + x;
             int d = a + CELLS + 2;
@@ -150,6 +161,7 @@ final class SurfaceGpu {
    void look(Surface surface, Matrix4fc view, Matrix4fc projection, double cameraX, double cameraY, double cameraZ) {
       this.land.clear();
       this.wet.clear();
+      this.fineWet.clear();
       FrustumIntersection seen = new FrustumIntersection(projection.mul(view, new Matrix4f()), false);
       surface.draw(new Surface.Sink() {
          @Override
@@ -165,6 +177,9 @@ final class SurfaceGpu {
             SurfaceGpu.this.land = put(SurfaceGpu.this.land, tile, cameraX, cameraZ);
             if (tile.wet) {
                SurfaceGpu.this.wet = put(SurfaceGpu.this.wet, tile, cameraX, cameraZ);
+               if (tile.level == 0) {
+                  SurfaceGpu.this.fineWet.add(new int[]{tile.x * CHUNKS, tile.z * CHUNKS, SurfaceGpu.this.wet.position() / 20 - 1});
+               }
             }
          }
       }, cameraX, cameraZ, Shaders.reach());
@@ -193,8 +208,12 @@ final class SurfaceGpu {
       }
    }
 
-   /** Draws with the bound program (made with {@link Shaders#INPUT}). */
-   void draw(boolean water) {
+   /**
+    * Draws with the bound program (made with {@link Shaders#INPUT}). Water is left out where the game or our blocks have it:
+    * where the game's sea bed ends before one's view through its water does, it would be a second layer, a dark strip along
+    * the game's last chunks.
+    */
+   void draw(boolean water, NearGpu near) {
       ByteBuffer tiles = water ? this.wet : this.land;
       if (tiles.limit() == 0) {
          return;
@@ -205,8 +224,60 @@ final class SurfaceGpu {
       GL30C.glBindVertexArray(this.array);
       GL15C.glBindBuffer(GL15C.GL_ARRAY_BUFFER, this.instances);
       GL15C.glBufferData(GL15C.GL_ARRAY_BUFFER, tiles, GL15C.GL_STREAM_DRAW);
-      GL31C.glDrawElementsInstanced(GL11C.GL_TRIANGLES, CELLS * CELLS * 6, GL11C.GL_UNSIGNED_INT, 0L, tiles.limit() / 20);
+      int from = 0;
+      for (int[] tile : water && FarRender.cut ? this.fineWet : java.util.List.<int[]>of()) {
+         if (this.pieces(near, tile[0], tile[1])) {
+            this.whole(from, tile[2]);
+            from = tile[2] + 1;
+            if (this.pieceCounts.hasRemaining()) {
+               this.first(tile[2]);
+               org.lwjgl.opengl.GL14C.glMultiDrawElements(GL11C.GL_TRIANGLES, this.pieceCounts, GL11C.GL_UNSIGNED_INT, this.pieceStarts);
+            }
+         }
+      }
+
+      this.whole(from, tiles.limit() / 20);
+      this.first(0);
       GL15C.glBindBuffer(GL15C.GL_ARRAY_BUFFER, 0);
+   }
+
+   /** Draws these tiles of the list. */
+   private void whole(int from, int to) {
+      if (to > from) {
+         this.first(from);
+         GL31C.glDrawElementsInstanced(GL11C.GL_TRIANGLES, CELLS * CELLS * 6, GL11C.GL_UNSIGNED_INT, 0L, to - from);
+      }
+   }
+
+   /** The tile the next draw begins with; the list's buffer has to be bound. */
+   private void first(int tile) {
+      GL20C.glVertexAttribPointer(6, 2, GL11C.GL_FLOAT, false, 20, tile * 20L);
+      GL30C.glVertexAttribIPointer(7, 3, GL11C.GL_INT, 20, tile * 20L + 8);
+   }
+
+   /** Finds the parts of a tile whose water nothing else draws; false: that is all of it. */
+   private boolean pieces(NearGpu near, int chunkX, int chunkZ) {
+      this.pieceCounts.clear();
+      this.pieceStarts.clear();
+      int each = CHUNK * CHUNK * 6;
+      int first = 0;
+      boolean any = false;
+      for (int c = 0; c <= CHUNKS * CHUNKS; c++) {
+         boolean there = c < CHUNKS * CHUNKS && near.water(chunkX + c % CHUNKS, chunkZ + c / CHUNKS);
+         any |= there;
+         if (there || c == CHUNKS * CHUNKS) {
+            if (c > first) {
+               this.pieceCounts.put((c - first) * each);
+               this.pieceStarts.put(first * each * 4L);
+            }
+
+            first = c + 1;
+         }
+      }
+
+      this.pieceCounts.flip();
+      this.pieceStarts.flip();
+      return any;
    }
 
    void free() {
