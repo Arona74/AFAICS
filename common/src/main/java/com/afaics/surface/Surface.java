@@ -70,6 +70,7 @@ public final class Surface {
    private volatile List<Wanted> finer = List.of();
    private volatile AtomicInteger nextFiner = new AtomicInteger();
    private volatile boolean noFiner;
+   private final AtomicInteger refining = new AtomicInteger();
    private int rough = -1;
    private long refined;
    private volatile boolean closed;
@@ -239,6 +240,15 @@ public final class Surface {
 
          this.failed.add(key);
          this.busy.remove(key);
+      }
+   }
+
+   /** As {@link #refine()}, by this many threads at once at most. */
+   public boolean refine(int most) {
+      try {
+         return this.refining.incrementAndGet() <= most && this.refine();
+      } finally {
+         this.refining.decrementAndGet();
       }
    }
 

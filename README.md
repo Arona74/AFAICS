@@ -89,7 +89,7 @@ They are kept in `config/afaics.properties`.
 
 Put the same AFAICS jar in the server's `mods` folder, and Worldgen Accelerator if the world is a FreeTerraForged or Conquest ReTerraForged one. Players who have AFAICS then get the far land from the server. Players without it can still join.
 
-- **FreeTerraForged and Conquest ReTerraForged worlds:** all land to 57,000 blocks, also what nobody has explored. In Conquest worlds this is slow for the first player in a place: near land takes 2 to 3 minutes, and after 8 minutes 80 to 90% of all land was there. The server keeps what it made, so for the next player near land takes about 40 seconds.
+- **FreeTerraForged and Conquest ReTerraForged worlds:** all land to 57,000 blocks, also what nobody has explored. In Conquest worlds this is slow for the first player in a place: near land takes 2 to 3 minutes, all land about 7 minutes (with Worldgen Accelerator 0.76.6 and 7 GB of memory for the server; longer with less). The server keeps what it made, so for the next player near land takes about 40 seconds.
 - **Other worlds:** the chunks saved on the server, out to about 800 blocks.
 
 Each player's game keeps what it was sent, so the land is back within seconds after joining again. What other players build shows in your far land once you have been near it.

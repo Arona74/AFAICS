@@ -151,9 +151,11 @@ public final class FarWorld {
 
       Halves halves = this.halves;
       if (sweep) {
-         // The far country takes minutes, a piece of it seconds: the first thread leaves it to the others, some make the near land exact meanwhile.
+         // The far country takes minutes, a piece of it seconds: the first thread leaves it to the others, a few make the near land exact meanwhile.
+         // (That is many times slower a tile: of a server's threads, one.)
+         int few = remote != null ? 1 : Math.max(1, this.crew.size() / 4);
          return (thread & 1) == 0 && this.near.tile(ready) || ready && surface.make(0, false) || this.near.tile(ready) || halves != null && halves.run()
-            || ready && (thread > 1 && (thread & 1) == 1 && surface.refine() || thread > 0 && surface.make(0, true) || thread > 1 && surface.refine());
+            || ready && (thread > 1 && surface.refine(few) || thread > 0 && surface.make(0, true) || thread > 1 && surface.refine());
       }
 
       return (thread & 1) == 0 && this.near.tile(ready) || surface != null && ready && surface.make(0, true) || this.near.tile(ready) || halves != null && halves.run()

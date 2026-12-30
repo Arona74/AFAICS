@@ -433,7 +433,22 @@ A later player with an empty disk, after another has been there and the server w
 
 In the FreeTerraForged run 16 x 16 blocks of gold were placed 680 blocks away and saved between the two visits: the later player got them.
 
-**Still open:** in Conquest the last fifth is slow for the first player and was not made in the test, so a later player waits for it too. No land from a game opened to LAN. Changes other players make show only once seen. Not tried: a real network, several players at once.
+**Conquest quicker for the first player** (30 December 2026, AFAICS 0.2.1 and wgaccel 0.76.6; same computer, 4 server threads, empty disks):
+
+| Server | Near land | At 200 s | At 250 s | At 300 s | All land |
+|---|---|---|---|---|---|
+| Before (0.2.0 and 0.76.5), 7 GB | 174 s | 43% | 65% | not noted | 78% after 480 s |
+| Now, 7 GB, two runs | 142 and 156 s | 60 to 76% | 79 to 87% | 88 to 92% | about 7 minutes (one run) |
+| Now, 4 GB | 159 s | 57% | 76% | 82% | not run to the end |
+
+- Most of the server's time after near land went into making the near surface exact, a tile many times slower than a far one. Now one question at a time does that while far land is missing (`Surface.refine(most)`), in singleplayer a quarter of the threads.
+- Several threads worked out the same towns of Conquest, 2 to 9 s each. Now one does, and the others look at the chunks around (wgaccel, `LodStructures`).
+- Conquest keeps 16 continents, tiny islands among them, and rebuilt most of them. wgaccel keeps up to 96, one for each 64 MB the game has beyond 3 GB (`Continents`; `-Dwgaccel.conquestContinents=16` for Conquest's own number). One takes about 25 MB; 40 of them were too many for a server with 4 GB.
+- The rough land is the same: about 40 of 5,400 tiles differ in a few heights, as many between two runs of the new version as between the released and the new one.
+- Singleplayer: no clear gain (all land after about 5 minutes, as before). FreeTerraForged: as fast as before.
+- What is left is Conquest's own work: 148 continents, about 2 s each for the rivers alone.
+
+**Still open:** no land from a game opened to LAN. Changes other players make show only once seen. Not tried: a real network, several players at once.
 
 ### Step 7: later
 
