@@ -55,3 +55,23 @@ subprojects {
 
     apply from: rootProject.file("gradle/${project.name}.gradle")
 }
+
+// `./build.sh` also copies every version's jar to build/libs here, beside those of earlier versions. A plain copy, not a
+// Copy task: Gradle would clear a task's own folder when it starts a new history. (As wgaccel does.)
+def loaderJars = { subprojects.findAll { it.name in ['neoforge', 'fabric'] }.collect { it.finalJar } }
+tasks.register('collectJars') {
+    dependsOn loaderJars
+    def libs = layout.buildDirectory.dir('libs')
+    doLast {
+        project.copy {
+            from loaderJars()
+            into libs
+        }
+    }
+}
+
+apply plugin: 'base'
+
+tasks.named('build') {
+    dependsOn 'collectJars'
+}

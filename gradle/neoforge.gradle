@@ -58,3 +58,6 @@ remapJar {
     dependsOn shadowJar
     archiveClassifier = null
 }
+
+// Collected in build/libs (build.gradle).
+ext.finalJar = tasks.named('remapJar')

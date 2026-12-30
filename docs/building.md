@@ -16,7 +16,7 @@ Java 21 and Java 25, and these files in `libs/` (they are not part of this repos
 ./build.sh
 ```
 
-The jars are `versions/1.21.1/neoforge/build/libs/afaics-neoforge-<version>+mc1.21.1.jar` and `versions/26.1.2/fabric/build/libs/afaics-fabric-<version>+mc26.1.2.jar`. `./build.sh -Pmc=26.1.2` builds one version only.
+The jars are then in `build/libs`: `afaics-neoforge-<version>+mc1.21.1.jar` and `afaics-fabric-<version>+mc26.1.2.jar`. Jars of earlier versions stay there. `./build.sh -Pmc=26.1.2` builds one version only.
 
 Code for both versions is in `common` and `fabric`; what a version does differently is in `versions/<version>/common`, mostly in the class `platform/Mc`.
 
