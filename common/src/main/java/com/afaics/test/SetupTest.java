@@ -72,6 +72,17 @@ public final class SetupTest {
          return;
       }
 
+      if (Boolean.getBoolean("afaics.reloads")) {
+         // Textures loaded again and again while the land is made: nothing may be missing at the end.
+         step("start", 4, () -> go(game, Level.OVERWORLD, 0, 200, 0));
+         for (int i = 1; i <= 6; i++) {
+            step("reload" + i, 2, game::reloadResourcePacks);
+         }
+
+         step("settled", 45, () -> { });
+         return;
+      }
+
       if (System.getProperty("afaics.zoom") != null) {
          // Only how it looks from high above, and Sodium's page.
          step("high", 14, () -> {

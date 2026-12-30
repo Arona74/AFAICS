@@ -22,7 +22,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.server.IntegratedServer;
@@ -351,6 +353,11 @@ public final class FarWorld {
       }
 
       level = null;
+   }
+
+   /** Resource packs are being loaded: done once no thread of ours reads a texture. {@link #repaint} has to follow. */
+   public static CompletableFuture<Void> texturesGo(Executor executor) {
+      return CompletableFuture.runAsync(COLOURS::shut, executor);
    }
 
    /** Resource packs were loaded: the textures' colours again. */

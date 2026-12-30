@@ -16,6 +16,7 @@
 # WORLD=setup: one of the game's own worlds (or SAVE=name): windows of other sizes, Nether and End, packs, textures, settings and
 # back in, with any mods there are (RUN=run-bare: none). EXPLORE=true: only flies around, to have chunks saved. REMOTE=true: as on a server;
 # ZOOM=1 with it: only haze and curve from high above, and Sodium's page.
+# RELOADS=true with it: loads the textures six times while land is made (delete the world's afaics folder first).
 # SERVER=localhost:25599: joins that one and only looks.
 # LIMIT=60: the pictures after that many seconds however much land is missing.
 # Refuses to run beside another game. Stops at the first crash. Only ever stops the game it started itself.
@@ -28,7 +29,7 @@ if powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name=
   echo "another game is open: not started"; exit 1
 fi
 rm -f "$L" run-test.log
-./gradlew -Pmc=$MC ${RUN:+-Prun=$RUN} :$MC:$PART:runClient "-Ptest=$1" ${OFF:+-Poff} ${FPS:+-Pfps=$FPS} ${SOFT:+-Psoft=$SOFT} ${SCENES:+-Pscenes=$SCENES} ${WORLD:+-Pworld=$WORLD -Pwidth=2560 -Pheight=1440} ${LABEL:+-Plabel=$LABEL} ${WAIT:+-Pwait=$WAIT} ${LIMIT:+-Plimit=$LIMIT} ${SHADE:+-Pshade=$SHADE} ${GRASS:+-Pgrass=$GRASS} ${BORDER:+-Pborder=$BORDER} ${MEADOW:+-Pmeadow=$MEADOW} ${DISTANCE:+-Pdistance=$DISTANCE} ${THREADS:+-Pthreads=$THREADS} ${NEAR:+-Pnear=$NEAR} ${HALVES:+-Phalves=$HALVES} ${ZOOM:+-Pzoom=$ZOOM} ${KEEP:+-Pkeep=$KEEP} ${LANDVERSION:+-Plandversion=$LANDVERSION} ${SAVE:+-Psave=$SAVE} ${SERVER:+-Pserver=$SERVER} ${REMOTE:+-Premote=$REMOTE} ${EXPLORE:+-Pexplore=$EXPLORE} ${CHECKED:+-Pchecked=$CHECKED} ${COMPARE:+-Pcompare=$COMPARE} "-Porg.gradle.java.installations.auto-detect=false" \
+./gradlew -Pmc=$MC ${RUN:+-Prun=$RUN} :$MC:$PART:runClient "-Ptest=$1" ${OFF:+-Poff} ${FPS:+-Pfps=$FPS} ${SOFT:+-Psoft=$SOFT} ${SCENES:+-Pscenes=$SCENES} ${WORLD:+-Pworld=$WORLD -Pwidth=2560 -Pheight=1440} ${LABEL:+-Plabel=$LABEL} ${WAIT:+-Pwait=$WAIT} ${LIMIT:+-Plimit=$LIMIT} ${SHADE:+-Pshade=$SHADE} ${GRASS:+-Pgrass=$GRASS} ${BORDER:+-Pborder=$BORDER} ${MEADOW:+-Pmeadow=$MEADOW} ${DISTANCE:+-Pdistance=$DISTANCE} ${THREADS:+-Pthreads=$THREADS} ${NEAR:+-Pnear=$NEAR} ${HALVES:+-Phalves=$HALVES} ${ZOOM:+-Pzoom=$ZOOM} ${KEEP:+-Pkeep=$KEEP} ${LANDVERSION:+-Plandversion=$LANDVERSION} ${SAVE:+-Psave=$SAVE} ${SERVER:+-Pserver=$SERVER} ${REMOTE:+-Premote=$REMOTE} ${EXPLORE:+-Pexplore=$EXPLORE} ${RELOADS:+-Preloads=$RELOADS} ${CHECKED:+-Pchecked=$CHECKED} ${COMPARE:+-Pcompare=$COMPARE} "-Porg.gradle.java.installations.auto-detect=false" \
   "-Porg.gradle.java.installations.paths=C:\\Program Files\\Eclipse Adoptium\\jdk-21.0.13.9-hotspot,C:\\Program Files\\Eclipse Adoptium\\jdk-25.0.5.8-hotspot" > run-test.log 2>&1 &
 G=$!
 END=$(( $(date +%s) + ${2:-110} ))

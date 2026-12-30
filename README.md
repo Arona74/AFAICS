@@ -94,7 +94,7 @@ A pack has to support Distant Horizons. Tried so far: Complementary Unbound, BSL
 - Far plants cast no shadows.
 - In Conquest without a shader pack, thick haze ends in a bright line at the horizon.
 - Past about 1,800 blocks, rock and snow are a quick guess until you come nearer.
-- Not tried yet: NVIDIA and Intel graphics, Linux, servers on 26.1.2, and Distant Horizons installed at the same time.
+- Not tried yet: NVIDIA and Intel graphics, and Linux.
 
 ## Files and disk space
 

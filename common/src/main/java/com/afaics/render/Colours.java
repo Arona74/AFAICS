@@ -9,7 +9,9 @@ import com.afaics.surface.Tile;
 import com.mojang.blaze3d.platform.NativeImage;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.biome.Biome;
@@ -37,8 +39,55 @@ final class Colours implements Tile.Painter {
    private final Map<Look, float[]> plants = new ConcurrentHashMap<>();
    private final Map<List<GroundKind.Part>, Paint> paints = new ConcurrentHashMap<>();
 
-   /** The textures changed. */
+   private final Object gate = new Object();
+   private boolean shut;
+   private int reading;
+
+   /** The game is about to free its textures: threads wait before they read one, until {@link #forget}. Returns when none reads any more. */
+   void shut() {
+      synchronized (this.gate) {
+         this.shut = true;
+         while (this.reading > 0) {
+            this.await();
+         }
+      }
+   }
+
+   /** (The game's own thread frees them: it never reads in between.) */
+   private void enter() {
+      synchronized (this.gate) {
+         while (this.shut && !Minecraft.getInstance().isSameThread()) {
+            this.await();
+         }
+
+         this.reading++;
+      }
+   }
+
+   private void leave() {
+      synchronized (this.gate) {
+         this.reading--;
+         this.gate.notifyAll();
+      }
+   }
+
+   private void await() {
+      try {
+         this.gate.wait();
+      } catch (InterruptedException closing) {
+         Thread.currentThread().interrupt();
+         throw new CancellationException("The far land is closed");
+      }
+   }
+
+   /** The new textures are there. */
    void forget() {
+      // (First: a thread that waits holds locks the maps need below.)
+      synchronized (this.gate) {
+         this.shut = false;
+         this.gate.notifyAll();
+      }
+
       this.looks.clear();
       this.plants.clear();
       this.paints.clear();
@@ -176,26 +225,50 @@ final class Colours implements Tile.Painter {
 
    /** The average light of a block's top or sides, red, green, blue. */
    float[] look(BlockState state, Biome biome, boolean side) {
-      return this.looks.computeIfAbsent(new Look(state, biome, side), Colours::average);
+      Look wanted = new Look(state, biome, side);
+      float[] known = this.looks.get(wanted);
+      if (known != null) {
+         return known;
+      }
+
+      this.enter();
+      try {
+         return this.looks.computeIfAbsent(wanted, Colours::average);
+      } finally {
+         this.leave();
+      }
    }
 
    /** {@link Looks#plant}. */
    float[] plant(BlockState state, Biome biome) {
-      return this.plants.computeIfAbsent(new Look(state, biome, false), look -> {
-         float[] all = new float[4];
-         for (int d = -1; d < 6; d++) {
-            for (Mc.Face face : Mc.faces(look.state, look.biome, d < 0 ? null : Direction.from3DDataValue(d))) {
-               float[] one = new float[4];
-               int pixels = add(one, face);
-               for (int c = 0; c < 4; c++) {
-                  // (Each blade has two faces.)
-                  all[c] += one[c] / pixels * face.area() / 2;
-               }
+      Look wanted = new Look(state, biome, false);
+      float[] known = this.plants.get(wanted);
+      if (known != null) {
+         return known;
+      }
+
+      this.enter();
+      try {
+         return this.plants.computeIfAbsent(wanted, Colours::blades);
+      } finally {
+         this.leave();
+      }
+   }
+
+   private static float[] blades(Look look) {
+      float[] all = new float[4];
+      for (int d = -1; d < 6; d++) {
+         for (Mc.Face face : Mc.faces(look.state, look.biome, d < 0 ? null : Direction.from3DDataValue(d))) {
+            float[] one = new float[4];
+            int pixels = add(one, face);
+            for (int c = 0; c < 4; c++) {
+               // (Each blade has two faces.)
+               all[c] += one[c] / pixels * face.area() / 2;
             }
          }
+      }
 
-         return all;
-      });
+      return all;
    }
 
    /** The average light of a block's face, its transparent parts left out. */

@@ -91,6 +91,8 @@ final class BlockLooks implements Looks {
       try {
          float area = this.colours.plant(state, this.names.biome(0).value())[3];
          return area < 0.05F ? NOTHING : PLANT | (Mc.tinted(state) ? TINTED : 0);
+      } catch (java.util.concurrent.CancellationException closing) {
+         throw closing;
       } catch (RuntimeException needsAWorld) {
          return NOTHING;
       }

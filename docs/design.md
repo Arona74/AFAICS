@@ -378,10 +378,13 @@ Without a pack: 1.1 (before the plants 1.7 to 2.4). Photon and Solas are up to 2
 | None but this one (and Fabric API) | passed | passed |
 | Iris, Sodium, wgaccel, no FreeTerraForged | passed | passed |
 | Conquest ReTerraForged, all its mods, Helian | - | passed; two later runs ended in a crash of Conquest of the Birds (its maggot particle) |
-| FreeTerraForged, wgaccel, no Iris or Sodium | passed | not run |
-| FreeTerraForged, Iris, Sodium, no wgaccel | passed | not run |
-| None, on a server (NeoForge 21.1.265, the jar there too) | passed: seen chunks are back after joining again | not run |
-| Beside Neo-Voxy | off, says so in the chat | not run |
+| FreeTerraForged, wgaccel, no Iris or Sodium | passed | no FreeTerraForged there; Conquest without them: passed (30 December 2026, only the textures loaded again and again) |
+| FreeTerraForged, Iris, Sodium, no wgaccel | passed | Conquest without wgaccel: passed (30 December 2026) |
+| On a server (NeoForge 21.1.265, the jar there too; 26.1.2: the game's own server) | passed: seen chunks are back after joining again | passed (30 December 2026) |
+| Beside Neo-Voxy (1.21.1) or Voxy 0.2.18 (26.1.2) | off, says so in the chat | off, passed (30 December 2026) |
+| Beside Distant Horizons 3.3.3 (1.21.1) or 3.4.0 (26.1.2) | off, passed (30 December 2026) | off, passed with Iris 1.11.4; with Iris 1.11.3 this Distant Horizons itself crashes (it calls a method that Iris lacks) |
+
+The crash of Conquest of the Birds and the shader error of Helian in the Nether ("No uniform exists with name: u_RegionOffset") also happen with our land switched off (30 December 2026).
 
 - **Settings** (`Settings`, `render/SettingsPage`): `config/afaics.properties`; page in the loader's list of mods (Mod Menu on Fabric) or behind a key without a default. Changes count when the page is closed; most of them open the world's far land anew, which takes about a second once it is all on disk. Shader packs are loaded again when the distance or the switch changes: they read our distance only then.
 - **Sodium's video settings** (`render/SodiumPage`, 30 December 2026): the same settings through Sodium's own interface for other mods (0.8 or later, the same on both versions). Sodium finds the class itself; without Sodium nobody touches it. All pages set `Settings` and then call `FarWorld.changed`, which compares with what was kept.
@@ -394,6 +397,7 @@ Without a pack: 1.1 (before the plants 1.7 to 2.4). Photon and Solas are up to 2
 - With few chunks known beyond the game's own, its fog stays and without a pack no far land is drawn: behind the fog it only showed how white that is.
 - **Servers**: `afaics/servers/<address>-<hash of the seed>/<dimension>` in the game folder. The hash tells the worlds behind one address apart. A dimension's name may not lead out of the folder.
 - The Nether has no far land.
+- **Textures loaded again while land is made** (30 December 2026, after the first beta): the game frees its textures' pixels while our threads may be reading them. A square of 8 x 8 chunks then stayed empty until the world was opened again. Threads now wait from before that until the new textures are there (`Colours.shut`, `FarWorld.texturesGo`). `RELOADS=true` loads them six times while land is made: failed at once before, passes on both versions now.
 - **Chunks without light:** the game's light comes after a chunk's blocks. A chunk left before that, by teleporting, was kept with all its air dark, which counts as solid: bare dark ground without plants, for good (up to 21 of 28,859 chunks in the test worlds, on both versions). Now a chunk is taken only once its light is there (`render/Taking`), and those kept wrongly are left out when read and made again (`Chunk.dark`).
 
 ### Step 6: servers

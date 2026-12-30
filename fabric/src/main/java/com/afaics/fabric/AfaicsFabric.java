@@ -20,7 +20,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackType;
-import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 
 public final class AfaicsFabric implements ClientModInitializer {
    @Override
@@ -43,7 +42,8 @@ public final class AfaicsFabric implements ClientModInitializer {
       });
       Identifier colours = Identifier.fromNamespaceAndPath(Afaics.ID, "colours");
       ResourceLoader resources = ResourceLoader.get(PackType.CLIENT_RESOURCES);
-      resources.registerReloadListener(colours, (ResourceManagerReloadListener)manager -> FarWorld.repaint());
+      resources.registerReloadListener(colours, (shared, prepare, barrier, apply) -> FarWorld.texturesGo(prepare)
+         .thenCompose(barrier::wait).thenRunAsync(FarWorld::repaint, apply));
       resources.addListenerOrdering(ResourceReloaderKeys.AFTER_VANILLA, colours);
 
       // The test needs Iris's classes; LandTest's frames come from MinecraftMixin.

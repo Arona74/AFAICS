@@ -12,7 +12,6 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -48,7 +47,8 @@ public final class AfaicsNeoForge {
          }
       }));
       NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> FarWorld.tick());
-      bus.addListener(RegisterClientReloadListenersEvent.class, event -> event.registerReloadListener((ResourceManagerReloadListener)resources -> FarWorld.repaint()));
+      bus.addListener(RegisterClientReloadListenersEvent.class, event -> event.registerReloadListener(
+         (barrier, resources, preparing, applying, prepare, apply) -> FarWorld.texturesGo(prepare).thenCompose(barrier::wait).thenRunAsync(FarWorld::repaint, apply)));
 
       // The test needs Iris's classes.
       if (System.getProperty("afaics.test") != null) {
