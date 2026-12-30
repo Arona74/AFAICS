@@ -8,7 +8,7 @@ loom {
             }
             // -Pworld=ftf: LandTest instead, in a FreeTerraForged world (that mod and wgaccel in run/mods).
             property 'afaics.world', (project.findProperty('world') ?: 'land').toString()
-            ['wait', 'limit', 'shade', 'grass', 'border', 'meadow', 'distance', 'quality', 'width', 'height', 'label', 'threads', 'near', 'compare', 'halves', 'zoom', 'keep', 'checked', 'landversion', 'save', 'remote', 'explore', 'reloads', 'server'].each { name ->
+            ['wait', 'limit', 'shade', 'grass', 'border', 'meadow', 'distance', 'quality', 'smallest', 'together', 'width', 'height', 'label', 'threads', 'near', 'compare', 'halves', 'zoom', 'keep', 'checked', 'landversion', 'save', 'remote', 'explore', 'reloads', 'server'].each { name ->
                 if (project.hasProperty(name)) {
                     property "afaics.${name}", project.property(name).toString()
                 }

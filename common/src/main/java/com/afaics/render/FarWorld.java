@@ -164,8 +164,8 @@ public final class FarWorld {
       }
 
       return (thread & 1) == 0 && this.near.tile(ready) || surface != null && ready && surface.make(0, true) || this.near.tile(ready) || halves != null && halves.run()
-         // Slow pieces: two threads stay free for changed blocks.
-         || surface != null && ready && (thread > 1 || this.crew.size() < 4) && surface.refine();
+         // Slow pieces: one thread stays free for changed blocks.
+         || surface != null && ready && (thread > 0 || this.crew.size() < 4) && surface.refine();
    }
 
    /** The threads have stopped. */

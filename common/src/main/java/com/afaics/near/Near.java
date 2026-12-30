@@ -402,7 +402,7 @@ public final class Near {
             double distance = this.distance(x, z, TILE);
             long key = key(x, z);
             if (distance < known && !this.settled.contains(key) && !this.tilesBusy.contains(key)) {
-               tiles.add(new long[]{key, (long)distance});
+               tiles.add(new long[]{key, (long)Together.order(x, z, distance, this.cameraX, this.cameraZ, 0, 0)});
             }
          }
       }

@@ -462,7 +462,26 @@ Built and measured on 30 December 2026, not yet seen in game by the user. The nu
 - **Tiles on disk are the same for all**, so nothing is made twice.
 - **Servers** say in their WELCOME how fine they go (`quality` in their settings); the player's game takes less if it has to. Servers of 0.2.0 say nothing and get High at most, and Low there keeps the normal surface. All tried with 26.1.2.
 - Conquest on a server with Low, first visit: near land 75 s, all land under 4 minutes (High: about 7).
-- **Not measured:** Ultra in Conquest, and Ultra until its last detail (estimated from its pace).
+- **Not measured:** Ultra in Conquest.
+
+### Performance review
+
+30 December 2026, FreeTerraForged 1.21.1, 2560 x 1440, first visits from an empty disk, 8 threads.
+
+| | High before | High now | Ultra before | Ultra now |
+|---|---|---|---|---|
+| Near blocks there | 49 s | 42 s | 79 s | 68 s |
+| All details there | 188 s | 124 s | over 600 s (estimate) | 423 s |
+| Frame, no pack | 1.03 to 1.20 ms | 1.05 to 1.08 ms | 2.50 ms | 1.82 ms |
+| Frame, Complementary | 4.51 ms | 4.48 ms | 7.78 ms | 6.17 ms |
+| Frame, Helian | 4.77 ms | 4.79 ms | 6.51 ms | 5.59 ms |
+
+- **Slow tiles go around the player in bands four tiles wide** (`Together`), no longer strictly by distance. FreeTerraForged makes land in regions of 4 x 4 chunks and keeps 128 of them; a tile needs up to 16. With eight threads all around the player each region was made 4 to 5 times. Now a tile makes about 5 regions instead of 12 (4 is the least), and takes 30 % less time. `TOGETHER=0 ./run-test.sh` is the old order.
+- **One thread instead of two stays free** for changed blocks while exact tiles are made. A changed block shows as soon as before (about half a second).
+- **A surface level is drawn only up to where it has become the next one** (`Surface.near`), not to the edge of its square. The picture is the same to the pixel in High; it saves 0.1 to 0.2 ms in Ultra and nothing that can be measured in the others.
+- **The surface's points are at least 1.6 pixels apart** (`Shaders.SMALLEST`), so in Ultra the fine levels end sooner on small screens and go further out when zoomed in. High and below never have less than their full reach.
+- **Ultra's large blocks end at 2,200 blocks, no longer 3,000.** At 1440p they were under a pixel wide out there: they flickered (2.1 before, 1.6 now) and no one could see them. Custom still allows 3,000.
+- **Looked at and left:** the game's own thread is idle more than half of the time with our land; what an exact tile still costs is FreeTerraForged's terrain, its biomes and the trees.
 
 ### Step 7: later
 

@@ -8,6 +8,7 @@ import com.afaics.near.FarTiles;
 import com.afaics.near.FineTiles;
 import com.afaics.near.Halves;
 import com.afaics.near.Near;
+import com.afaics.near.Together;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -451,8 +452,7 @@ public final class Surface {
                if (level == 0) {
                   if (furthest > this.quality.covered()) {
                      rough++;
-                     boolean seen = ((x + 0.5) * size - cameraX) * lookX + ((z + 0.5) * size - cameraZ) * lookZ > 0.5 * furthest;
-                     list.add(new Wanted(0, x, z, seen ? furthest : furthest * 1.5));
+                     list.add(new Wanted(0, x, z, Together.order(x, z, furthest, cameraX, cameraZ, lookX, lookZ)));
                   }
 
                   continue;
@@ -565,8 +565,14 @@ public final class Surface {
       void draw(Tile tile);
    }
 
-   /** Offers what is to be drawn now: every place once, as fine as its tiles allow. */
-   public void draw(Sink sink) {
+   /**
+    * Offers what is to be drawn now: every place once, as fine as its tiles allow. reach: points from the camera to where a
+    * level has taken the next one's shape: from there on that one is drawn, with a quarter of the triangles.
+    */
+   public void draw(Sink sink, double cameraX, double cameraZ, float reach) {
+      this.eyeX = cameraX;
+      this.eyeZ = cameraZ;
+      this.eyeReach = reach + 1;
       int top = this.levels - 1;
       for (int dz = 0; dz < this.drawn; dz++) {
          for (int dx = 0; dx < this.drawn; dx++) {
@@ -579,6 +585,19 @@ public final class Surface {
       }
    }
 
+   private double eyeX;
+   private double eyeZ;
+   private double eyeReach;
+
+   /** Whether any of this tile is nearer than where the level below has become this one. */
+   private boolean near(int level, int x, int z) {
+      double size = Levels.size(level);
+      double dx = Math.max(Math.max(x * size - this.eyeX, this.eyeX - (x + 1) * size), 0);
+      double dz = Math.max(Math.max(z * size - this.eyeZ, this.eyeZ - (z + 1) * size), 0);
+      double most = this.eyeReach * Levels.spacing(level - 1);
+      return dx * dx + dz * dz < most * most;
+   }
+
    private void draw(Sink sink, int level, int x, int z) {
       Tile tile = this.shown(level, x, z);
       int size = Levels.size(level);
@@ -588,7 +607,7 @@ public final class Surface {
          return;
       }
 
-      if (level > 0) {
+      if (level > 0 && this.near(level, x, z)) {
          int fine = level - 1;
          int dx = x * 2 - this.firstX[fine];
          int dz = z * 2 - this.firstZ[fine];

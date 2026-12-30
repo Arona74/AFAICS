@@ -167,7 +167,7 @@ final class SurfaceGpu {
                SurfaceGpu.this.wet = put(SurfaceGpu.this.wet, tile, cameraX, cameraZ);
             }
          }
-      });
+      }, cameraX, cameraZ, Shaders.reach());
       this.land.flip();
       this.wet.flip();
    }

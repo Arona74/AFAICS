@@ -14,7 +14,7 @@ public record Quality(int points, int near, int large) {
    public static final Quality LOW = new Quality(512, 450, 0);
    public static final Quality MEDIUM = new Quality(1024, 640, 1200);
    public static final Quality HIGH = new Quality(1024, 880, 1660);
-   public static final Quality ULTRA = new Quality(2048, 1200, 3000);
+   public static final Quality ULTRA = new Quality(2048, 1200, 2200);
    private static final Quality[] ALL = {LOW, MEDIUM, HIGH, ULTRA};
    /** The place in the settings of one that is none of those. */
    public static final int CUSTOM = ALL.length;
@@ -88,16 +88,6 @@ public record Quality(int points, int near, int large) {
    /** Points from the camera to where a level has taken the next one's shape, however the camera stands in its square. */
    public int reach() {
       return (this.drawn() / 2 - 1) * SurfaceTile.CELLS;
-   }
-
-   /** Points from the camera to where it begins to. */
-   public int blend() {
-      return this.reach() * 9 / 14;
-   }
-
-   /** The same for the finest one, on which blocks lie until about here. */
-   public int blendFinest() {
-      return this.reach() - 44;
    }
 
    /** How many levels go this far ({@link Settings#distance}): with half the points one more. */

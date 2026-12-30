@@ -282,6 +282,21 @@ public final class Shaders {
    public static float[] moved;
 
    private static final float[] sink = new float[2];
+   /** Points of the finer surface are drawn down to this many pixels apart: smaller triangles cost much and show nothing. */
+   private static final float SMALLEST = Float.parseFloat(System.getProperty("afaics.smallest", "1.6"));
+   private static float reach;
+
+   /** This frame's: before anything of it is worked out. */
+   static void frame(Matrix4fc projection) {
+      float pixels = Minecraft.getInstance().getMainRenderTarget().height / 2.0F * projection.m11();
+      int least = Math.min(quality.reach(), Quality.HIGH.reach());
+      reach = Math.clamp(pixels / SMALLEST, least, quality.reach());
+   }
+
+   /** Points from the camera to where a level has taken the next one's shape; further when the player zooms in. */
+   static float reach() {
+      return reach;
+   }
    /** With this quality large blocks go as far as they can be told from the surface; those that go further stay longer. */
    private static final float USUAL = Quality.HIGH.large();
 
@@ -346,7 +361,7 @@ public final class Shaders {
       GL20C.glUniform1f(GL20C.glGetUniformLocation(program, "afaicsHole"), FarView.hole());
       GL20C.glUniform1f(GL20C.glGetUniformLocation(program, "afaicsGame"), FarView.whole());
       GL20C.glUniform2f(GL20C.glGetUniformLocation(program, "afaicsOver"), moved != null ? moved[0] : quality.sinks(), moved != null ? moved[1] : quality.near());
-      GL20C.glUniform4f(GL20C.glGetUniformLocation(program, "afaicsShape"), quality.blendFinest(), quality.blend(), quality.reach(), quality.change());
+      GL20C.glUniform4f(GL20C.glGetUniformLocation(program, "afaicsShape"), reach - 44, reach * 9 / 14, reach, quality.change());
       GL20C.glUniform2f(GL20C.glGetUniformLocation(program, "afaicsBend"), FarView.flat() * FarView.flat(), (float)FarView.bend());
       GL20C.glUniform1f(GL20C.glGetUniformLocation(program, "afaicsShade"), sun != null ? SHADE : 0);
       if (sun != null) {

@@ -202,6 +202,7 @@ public final class FarRender {
       }
 
       Matrix4f projection = pass == OWN ? FarView.projection(game) : IrisLink.projection();
+      Shaders.frame(projection);
       if (surface != null && !wet) {
          surface.update(x, z, -view.m02(), -view.m22());
          surfaceGpu.send(surface);

@@ -95,14 +95,14 @@ They are kept in `config/afaics.properties`.
 | | Low | Medium | High | Ultra |
 |---|---|---|---|---|
 | Real blocks up to | 450 | 640 | 880 | 1,200 |
-| Large blocks up to | none | 1,200 | 1,660 | 3,000 |
+| Large blocks up to | none | 1,200 | 1,660 | 2,200 |
 | Smooth surface | Coarse | Normal | Normal | Fine |
 | All land there, first visit | 16 s | 30 s | 31 s | 58 s |
-| Near blocks there | 26 s | 38 s | 49 s | 79 s |
-| All details there | 50 s | 3 minutes | 3 minutes | over 10 minutes (estimate) |
+| Near blocks there | 26 s | 35 s | 42 s | 68 s |
+| All details there | 45 s | 2 minutes | 2 minutes | 7 minutes |
 | Graphics memory for the land | 46 MB | 162 MB | 226 MB | 578 MB |
-| Time a frame, no shader pack | 0.2 ms | 0.8 ms | 1.1 ms | 2.5 ms |
-| Time a frame, Complementary | 2.1 ms | 3.8 ms | 4.5 ms | 7.8 ms |
+| Time a frame, no shader pack | 0.3 ms | 0.8 ms | 1.1 ms | 1.8 ms |
+| Time a frame, Complementary | 2.1 ms | 3.8 ms | 4.5 ms | 6.2 ms |
 
 Measured in a FreeTerraForged world on the test computer at 2560 x 1440. Conquest worlds take longer.
 
