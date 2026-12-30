@@ -49,6 +49,8 @@ public final class FarServer {
       volatile ServerPlayer player;
       final int number;
       final ServerLevel level;
+      /** Just come; and those of them that have to be made. */
+      final ArrayDeque<Ask> fresh = new ArrayDeque<>();
       final ArrayDeque<Ask> asks = new ArrayDeque<>();
       final ArrayDeque<Answer> answers = new ArrayDeque<>();
       volatile ServerLand land;
@@ -74,6 +76,7 @@ public final class FarServer {
    private final Map<ServerLevel, ServerLand> lands = new ConcurrentHashMap<>();
    private final List<Thread> threads = new ArrayList<>();
    private final LongAdder made = new LongAdder();
+   private final LongAdder stored = new LongAdder();
    private final LongAdder nanos = new LongAdder();
    private final LongAdder bytes = new LongAdder();
    private volatile boolean closed;
@@ -87,6 +90,7 @@ public final class FarServer {
          this.thread("AFAICS server " + t, this::work);
       }
 
+      this.thread("AFAICS reader", this::read);
       this.thread("AFAICS sender", this::send);
    }
 
@@ -129,13 +133,13 @@ public final class FarServer {
       }
 
       this.lands.values().forEach(ServerLand::close);
-      if (this.made.sum() > 0) {
+      if (this.made.sum() + this.stored.sum() > 0) {
          Afaics.LOG.info("Far land for players: {}", this.report());
       }
    }
 
    private String report() {
-      return String.format(java.util.Locale.ROOT, "%,d answers made (%.0f ms of thread time each), %.1f MB sent", this.made.sum(), this.nanos.sum() / 1e6 / Math.max(1, this.made.sum()), this.bytes.sum() / 1e6);
+      return String.format(java.util.Locale.ROOT, "%,d answers made (%.0f ms of thread time each), %,d from disk, %.1f MB sent", this.made.sum(), this.nanos.sum() / 1e6 / Math.max(1, this.made.sum()), this.stored.sum(), this.bytes.sum() / 1e6);
    }
 
    /** A player's message; the server's own thread. */
@@ -177,8 +181,8 @@ public final class FarServer {
       }
 
       synchronized (session) {
-         if (good && session.asks.size() < Link.OPEN * 2) {
-            session.asks.add(ask);
+         if (good && session.fresh.size() + session.asks.size() < Link.OPEN * 2) {
+            session.fresh.add(ask);
             return;
          }
       }
@@ -207,6 +211,61 @@ public final class FarServer {
       return bytes.toByteArray();
    }
 
+   // ---- the thread that looks for what was made before ----
+
+   /** What is on disk goes out at once, whatever else is being made; the rest is left to the threads that make. */
+   private void read() {
+      while (!this.closed) {
+         try {
+            boolean any = false;
+            boolean busy = this.server.getAverageTickTimeNanos() > BUSY;
+            for (Session session : busy ? List.<Session>of() : this.sessions.values()) {
+               any |= this.look(session);
+            }
+
+            if (!any) {
+               Thread.sleep(busy ? 200L : 5L);
+            }
+         } catch (InterruptedException closing) {
+            // Looked at above.
+         } catch (RuntimeException | LinkageError failure) {
+            this.fail(failure);
+         }
+      }
+   }
+
+   private boolean look(Session session) {
+      Ask ask;
+      synchronized (session) {
+         ask = session.answers.size() < WAITING * 2 ? session.fresh.poll() : null;
+      }
+
+      if (ask == null) {
+         return false;
+      }
+
+      ServerLand.Made made = null;
+      try {
+         made = session.land.stored(ask.what, ask.level, ask.x, ask.z);
+      } catch (RuntimeException | LinkageError failure) {
+         this.fail(failure);
+      }
+
+      synchronized (session) {
+         if (made == null) {
+            session.asks.add(ask);
+         } else {
+            session.answers.add(new Answer(ask.number, made, false));
+         }
+      }
+
+      if (made != null) {
+         this.stored.increment();
+      }
+
+      return true;
+   }
+
    // ---- the threads that make ----
 
    private void work() {
@@ -233,7 +292,7 @@ public final class FarServer {
    }
 
    private synchronized ServerLand land(ServerLevel level) {
-      return this.lands.computeIfAbsent(level, ServerLand::new);
+      return this.lands.computeIfAbsent(level, key -> new ServerLand(key, this.settings.keepBlocks()));
    }
 
    private boolean one() {

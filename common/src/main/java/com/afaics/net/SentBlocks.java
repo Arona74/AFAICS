@@ -40,6 +40,7 @@ final class SentBlocks implements BlockTile {
    private int sections;
    private int chunkX;
    private int chunkZ;
+   private int count;
 
    SentBlocks(int x, int z, long wanted, ToIntFunction<Holder<Biome>> biomeNumbers) {
       this.x = x;
@@ -149,6 +150,12 @@ final class SentBlocks implements BlockTile {
       }
 
       this.sections = 0;
+      this.count++;
+   }
+
+   /** Whether no chunk of the square is missing. */
+   boolean whole() {
+      return this.count == SIZE * SIZE;
    }
 
    private void room(int more) {
@@ -282,13 +289,15 @@ final class SentBlocks implements BlockTile {
          int at = in.get() & 63;
          int x = tile.x() * SIZE + at % SIZE;
          int z = tile.z() * SIZE + at / SIZE;
+         // (The server may send a whole square it has.)
+         boolean wanted = tile.wanted(x, z);
          boolean real = in.get() != 0;
          for (int left = in.get(); left > 0; left--) {
             int y = in.get();
             int[] blocks = numbers(in, 4096);
             int last = -1;
             int number = 0;
-            for (int i = 0; i < 4096; i++) {
+            for (int i = 0; wanted && i < 4096; i++) {
                if (blocks[i] != last) {
                   last = blocks[i];
                   BlockState state = Block.BLOCK_STATE_REGISTRY.byId(last);
@@ -299,7 +308,7 @@ final class SentBlocks implements BlockTile {
             }
 
             int[] places = numbers(in, BIOMES);
-            for (int i = 0; i < BIOMES; i++) {
+            for (int i = 0; wanted && i < BIOMES; i++) {
                places[i] = tile.biome(biomes.apply(places[i]));
             }
 
@@ -309,10 +318,14 @@ final class SentBlocks implements BlockTile {
                sky[i + 1] = (byte)(two >> 4 & 15);
             }
 
-            tile.section(x, y, z, blocks, sky, places);
+            if (wanted) {
+               tile.section(x, y, z, blocks, sky, places);
+            }
          }
 
-         tile.done(x, z, real);
+         if (wanted) {
+            tile.done(x, z, real);
+         }
       }
    }
 }

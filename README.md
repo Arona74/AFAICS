@@ -89,7 +89,7 @@ They are kept in `config/afaics.properties`.
 
 Put the same AFAICS jar in the server's `mods` folder, and Worldgen Accelerator if the world is a FreeTerraForged or Conquest ReTerraForged one. Players who have AFAICS then get the far land from the server. Players without it can still join.
 
-- **FreeTerraForged and Conquest ReTerraForged worlds:** all land to 57,000 blocks, also what nobody has explored. In Conquest worlds this is slow: near land takes 2 to 3 minutes, and after 8 minutes 87% of the far land was there.
+- **FreeTerraForged and Conquest ReTerraForged worlds:** all land to 57,000 blocks, also what nobody has explored. In Conquest worlds this is slow for the first player in a place: near land takes 2 to 3 minutes, and after 8 minutes 80 to 90% of all land was there. The server keeps what it made, so for the next player near land takes about 40 seconds.
 - **Other worlds:** the chunks saved on the server, out to about 800 blocks.
 
 Each player's game keeps what it was sent, so the land is back within seconds after joining again. What other players build shows in your far land once you have been near it.
@@ -104,6 +104,7 @@ The server's owner can change these in `config/afaics-server.properties`, then s
 | `threads` | How many processor threads make it. 0: a quarter of them, 4 at most | 0 |
 | `playerKBps` | The most kilobytes a second to one player | 2048 |
 | `totalKBps` | The most kilobytes a second to all players together | 8192 |
+| `keepBlocks` | Keeps the blocks made for one player on disk for the next. `false` saves disk space | `true` |
 
 A first visit sends about 60 MB to each player, in Conquest worlds more than 130 MB. While the server is behind with its own work, it makes no far land.
 
@@ -121,7 +122,7 @@ A pack has to support Distant Horizons. Tried so far: Complementary Unbound, BSL
 
 ## Files and disk space
 
-Far land is kept in the `afaics` folder of your world, about 100 to 200 MB. For servers it is in `afaics/servers` in the game folder. A server with AFAICS keeps the far surface in the `afaics-server` folder of its world.
+Far land is kept in the `afaics` folder of your world, about 100 to 200 MB. For servers it is in `afaics/servers` in the game folder. A server with AFAICS keeps the land it made in the `afaics-server` folder of its world: about 50 MB for one place in FreeTerraForged worlds, 110 MB in Conquest worlds, and more as players travel.
 
 You can delete these folders while the game is closed. Generated land is made again; land on servers comes back when you see it again.
 

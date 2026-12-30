@@ -8,6 +8,7 @@ import com.afaics.api.GroundKind;
 import com.afaics.api.SurfaceTile;
 import com.afaics.near.FarTiles;
 import com.afaics.near.FineTiles;
+import com.afaics.near.KeptBlocks;
 import com.afaics.near.Names;
 import com.afaics.near.SavedChunks;
 import com.afaics.platform.Keys;
@@ -17,17 +18,22 @@ import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.core.Holder;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.storage.LevelResource;
 
-/** One dimension's far land on the server, for all its players. The surface is kept on disk; blocks only for some minutes. */
+/**
+ * One dimension's far land on the server, for all its players. What a land maker made is kept on disk, so that it is made
+ * for the first player only; the world's saved chunks, which are quick to read, for some minutes.
+ */
 final class ServerLand {
    private static final long KEPT_NANOS = 300_000_000_000L;
    private static final long KEPT_BYTES = 64L << 20;
@@ -43,13 +49,15 @@ final class ServerLand {
    private final BlockLand blocks;
    private FineTiles fine;
    private FarTiles far;
+   private KeptBlocks squares;
    private final Map<GroundKind, Integer> kinds = new IdentityHashMap<>();
    private final Map<Holder<Biome>, Integer> biomes = new HashMap<>();
    private final List<String> biomeNames = new ArrayList<>();
    private final LinkedHashMap<Key, Made> kept = new LinkedHashMap<>(64, 0.75F, true);
    private long keptBytes;
 
-   ServerLand(ServerLevel level) {
+   /** keepBlocks: whether blocks may be kept on disk too. */
+   ServerLand(ServerLevel level, boolean keepBlocks) {
       this.land = FarLands.open(level);
       this.blocks = this.land == null ? new SavedChunks(level) : this.land.blocks();
       if (this.land != null && this.blocks != null) {
@@ -60,6 +68,11 @@ final class ServerLand {
             Names names = new Names(folder.resolve("names.txt"), level.registryAccess());
             this.fine = new FineTiles(folder.resolve("surface"), names, this.blocks.version());
             this.far = new FarTiles(folder.resolve("far"), names, this.blocks.version());
+            if (keepBlocks) {
+               // All biomes get their numbers now, in one order: the blocks kept have them inside.
+               level.registryAccess().lookupOrThrow(Registries.BIOME).listElements().sorted(Comparator.comparing(biome -> Keys.name(biome.key()))).forEach(this::number);
+               this.squares = new KeptBlocks(folder.resolve("blocks"), names, level, this.blocks.version(), this.biomeNames.hashCode());
+            }
          } catch (IOException failure) {
             Afaics.LOG.error("Far land cannot be kept on the server's disk", failure);
          }
@@ -98,44 +111,62 @@ final class ServerLand {
       }
    }
 
-   private Made made(SurfaceTile tile, SentBlocks blocks) {
+   private Made made(SurfaceTile tile, byte[] rest) {
       List<GroundKind> kinds = List.copyOf(tile.kinds());
       byte[] surface = FarTiles.pack(tile, kinds.stream().mapToInt(this::number).toArray());
-      if (blocks == null) {
+      if (rest == null) {
          return new Made(surface, kinds, System.nanoTime());
       }
 
-      byte[] rest = blocks.bytes();
       return new Made(ByteBuffer.allocate(4 + surface.length + rest.length).putInt(surface.length).put(surface).put(rest).array(), kinds, System.nanoTime());
    }
 
-   /** The answer to an ask; no bytes: there is nothing better. Several threads at once. */
+   /** The answer to an ask if it was made before, or null. It may hold more chunks than are wanted. */
+   Made stored(byte what, int level, int x, int z) {
+      switch (what) {
+         case Link.ROUGH -> {
+            SurfaceTile tile = this.far == null ? null : this.far.read(level, x, z);
+            return tile == null || tile.outdated ? null : this.made(tile, null);
+         }
+         case Link.EXACT -> {
+            SurfaceTile tile = this.fine == null ? null : this.fine.read(x, z);
+            return tile == null ? null : this.made(tile, null);
+         }
+         case Link.EXACT_BLOCKS -> {
+            byte[] blocks = this.squares == null ? null : this.squares.read(what, x, z);
+            SurfaceTile tile = blocks == null ? null : this.fine.read(x, z);
+            return tile == null ? null : this.made(tile, blocks);
+         }
+         case Link.BLOCKS -> {
+            byte[] blocks = this.squares == null ? null : this.squares.read(what, x, z);
+            return blocks == null ? null : new Made(blocks, List.of(), 0);
+         }
+         default -> {
+            return null;
+         }
+      }
+   }
+
+   /** The answer to an ask that is not {@link #stored}; no bytes: there is nothing better. Several threads at once. */
    Made make(byte what, int level, int x, int z, long wanted) {
       int size = Levels.size(level);
       switch (what) {
          case Link.ROUGH -> {
-            SurfaceTile tile = this.far == null ? null : this.far.read(level, x, z);
-            if (tile == null || tile.outdated) {
-               tile = new SurfaceTile(Levels.spacing(level), x * size, z * size);
-               this.land.make(tile);
-               if (this.far != null) {
-                  this.far.write(level, x, z, tile);
-               }
+            SurfaceTile tile = new SurfaceTile(Levels.spacing(level), x * size, z * size);
+            this.land.make(tile);
+            if (this.far != null) {
+               this.far.write(level, x, z, tile);
             }
 
             return this.made(tile, null);
          }
          case Link.EXACT -> {
-            SurfaceTile tile = this.fine == null ? null : this.fine.read(x, z);
-            if (tile == null) {
-               tile = new SurfaceTile(Levels.spacing(0), x * size, z * size);
-               if (!this.land.exact(tile)) {
-                  return new Made(new byte[0], List.of(), 0);
-               }
-
-               this.keep(tile, x, z);
+            SurfaceTile tile = new SurfaceTile(Levels.spacing(0), x * size, z * size);
+            if (!this.land.exact(tile)) {
+               return new Made(new byte[0], List.of(), 0);
             }
 
+            this.keep(tile, x, z);
             return this.made(tile, null);
          }
          case Link.AHEAD -> {
@@ -149,10 +180,15 @@ final class ServerLand {
                return made;
             }
 
+            // (Whole squares only: who asks for a part has the rest from the game.)
+            boolean keep = this.squares != null && wanted == -1L;
+            int stamp = keep ? this.squares.stamp(x, z) : 0;
+            byte[] bytes;
             SentBlocks blocks = new SentBlocks(x, z, wanted, this::number);
             if (what == Link.BLOCKS) {
                this.blocks.make(blocks);
-               made = new Made(blocks.bytes(), List.of(), System.nanoTime());
+               bytes = blocks.bytes();
+               made = new Made(bytes, List.of(), System.nanoTime());
             } else {
                SurfaceTile tile = new SurfaceTile(Levels.spacing(0), x * size, z * size);
                if (!this.land.exact(tile, blocks)) {
@@ -160,7 +196,13 @@ final class ServerLand {
                }
 
                this.keep(tile, x, z);
-               made = this.made(tile, blocks);
+               bytes = blocks.bytes();
+               made = this.made(tile, bytes);
+            }
+
+            if (keep && blocks.whole()) {
+               this.squares.write(what, x, z, stamp, bytes);
+               return made;
             }
 
             this.keep(key, made);
@@ -211,6 +253,10 @@ final class ServerLand {
 
       if (this.far != null) {
          this.far.close();
+      }
+
+      if (this.squares != null) {
+         this.squares.close();
       }
    }
 }

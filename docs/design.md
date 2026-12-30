@@ -408,7 +408,8 @@ The crash of Conquest of the Birds and the shader error of Helian in the Nether 
 - **Its own channel** (`afaics:land`), not wgaccel's: servers without wgaccel send their saved chunks.
 - **Kinds are sent as names and block numbers**, never as colours.
 - **Blocks nobody can see** are sent as the block beside them (`net/SentBlocks`): smaller, and ores stay secret.
-- **Kept on the server:** the surface, on disk. Blocks only 5 minutes in memory (64 MB).
+- **Kept on the server's disk:** the surface, and generated blocks in whole squares of 8 x 8 chunks as they are sent (`near/KeptBlocks`). Each square has a stamp of when the world last saved its chunks: once somebody builds there and the world is saved, it is made again. Blocks go by the game's own numbers, so they are also made again when a mod with blocks comes or goes. `keepBlocks=false` turns this off. Saved chunks of other worlds: only 5 minutes in memory (64 MB).
+- **What is on disk goes out at once** (`FarServer.read`): a thread of its own looks for it, so it does not wait behind land that is still being made.
 
 First visit with an empty disk, server and game on the same computer, 4 server threads:
 
@@ -422,7 +423,16 @@ In the FreeTerraForged world the number of block faces was within 0.1% of single
 
 Teleporting 40,000 blocks away and back three times and visiting the End while land was coming (FreeTerraForged, 1.21.1): all of it was there 45 s after returning, nothing missing and no errors, also after joining again.
 
-**Still open:** a second player in a Conquest world gets no faster start (7% after 60 s): blocks come first, and those are made again. Sending the surface the server has stored before making blocks would help. No land from a game opened to LAN. Changes other players make show only once seen. Not tried: a real network, several players at once.
+A later player with an empty disk, after another has been there and the server was started again (each pair measured the same day; the first visits differ a little from the table above):
+
+| World | Near land, first player | Near land, later player | All land, first player | All land, later player |
+|---|---|---|---|---|
+| FreeTerraForged, 1.21.1 | 66 s | 25 s | 71 s | 27 s |
+| Conquest, 26.1.2 | 160 s | 41 s | 81% after 480 s | 81% after 100 s |
+
+In the FreeTerraForged run 16 x 16 blocks of gold were placed 680 blocks away and saved between the two visits: the later player got them.
+
+**Still open:** in Conquest the last fifth is slow for the first player and was not made in the test, so a later player waits for it too. No land from a game opened to LAN. Changes other players make show only once seen. Not tried: a real network, several players at once.
 
 ### Step 7: later
 
