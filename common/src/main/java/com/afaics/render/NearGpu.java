@@ -9,7 +9,6 @@ import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -18,7 +17,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraft.world.level.chunk.LevelChunkSection;
 import org.joml.FrustumIntersection;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
@@ -101,25 +99,27 @@ final class NearGpu {
    private int orderX = Integer.MIN_VALUE;
    private int orderZ;
    private final byte[] map;
-   private final byte[] sentMap;
-   private final ByteBuffer mapBuffer;
-   /** Chunks whose sections the game has ready, looked at in turns. */
-   private final boolean[] ready;
-   /** Of those: which the game was seen to draw. Only then ours go: between the two is a frame or more with neither. */
-   private final boolean[] settled;
-   /** When it could have drawn those it was not seen to draw yet, in System.nanoTime(); 0: no wait. */
-   private final long[] waiting;
-   /** And when a part of those was first seen drawn. */
-   private final long[] partly;
-   /** The chunks in question in this frame, x and z, and the sections drawn of them. */
-   private final it.unimi.dsi.fastutil.ints.IntArrayList asked = new it.unimi.dsi.fastutil.ints.IntArrayList();
-   private final boolean[] ask;
-   private final it.unimi.dsi.fastutil.longs.LongOpenHashSet drawn = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
-   /** Longest wait for the rest of a chunk that is drawn in part: sections with nothing to draw are never named. */
+   /** As the graphics card has it: two numbers a chunk, the map's and {@link #hidden}. */
+   private final int[] sentMap;
+   private final IntBuffer mapBuffer;
+   /** Sections (16 blocks high) a chunk has here, one bit each, from {@link #lowest} on: 28 below the camera's to 27 above. */
+   private static final int SECTIONS = 56;
+   /** This frame's lowest section there is a bit for. */
+   static int lowest;
+   /** What the game draws in this very frame, by its own word. */
+   private final long[] listed;
+   /** Where ours is left out for it: only where it draws something, or has only air. */
+   private final long[] hidden;
+   /** Which sections the game has ready, and which have only air; looked at in turns, the last chunks in every frame. */
+   private final long[] built;
+   private final long[] empty;
+   private final int[] builtFrom;
+   private final boolean[] stale;
+   /** Without the game's word: since when a chunk is ready, in System.nanoTime(), and how long ours stays after that. */
+   private final long[] since;
    private static final long REST = 60_000_000L;
-   /** For the log: chunks that came later than they were ready (within a second), and the longest wait. */
-   private int late;
-   private long latest;
+   /** Chunks from the game's last ones inwards that are looked at in every frame: there it lets go of them. */
+   private static final int RING = 3;
    private int turn;
    private int readyX;
    private int readyZ;
@@ -138,6 +138,8 @@ final class NearGpu {
    private long kept;
    /** For the log: how often a chunk of the game's was taken for ours again, and where the camera was. */
    private long lost;
+   /** What the map takes a frame, in nanoseconds: lately. */
+   private long took;
    private double lostX;
    private double lostZ;
 
@@ -146,13 +148,15 @@ final class NearGpu {
       int most = Math.max(world.quality.near(), world.quality.large()) + KEEP + 2 * CELL;
       this.side = Math.max(256, Integer.highestOneBit(most * 2 / 16 - 1) * 2);
       this.map = new byte[this.side * this.side];
-      this.sentMap = new byte[this.map.length];
-      this.ready = new boolean[this.map.length];
-      this.settled = new boolean[this.map.length];
-      this.waiting = new long[this.map.length];
-      this.partly = new long[this.map.length];
-      this.ask = new boolean[this.map.length];
-      this.mapBuffer = MemoryUtil.memAlloc(this.map.length);
+      this.sentMap = new int[this.map.length * 2];
+      this.listed = new long[this.map.length];
+      this.hidden = new long[this.map.length];
+      this.built = new long[this.map.length];
+      this.empty = new long[this.map.length];
+      this.builtFrom = new int[this.map.length];
+      this.stale = new boolean[this.map.length];
+      this.since = new long[this.map.length];
+      this.mapBuffer = MemoryUtil.memAllocInt(this.sentMap.length);
       this.near = world.near;
       this.looks = world.looks;
       this.pieces.give(0, this.room);
@@ -253,7 +257,7 @@ final class NearGpu {
    // ---- every frame ----
 
    /** Takes new faces, lets go of far ones. */
-   void send(Surface surface, double cameraX, double cameraZ) {
+   void send(Surface surface, double cameraX, double cameraY, double cameraZ) {
       int unpack = GL11C.glGetInteger(GL31C.GL_PIXEL_UNPACK_BUFFER_BINDING);
       GL15C.glBindBuffer(GL31C.GL_PIXEL_UNPACK_BUFFER, 0);
       long sent = 0;
@@ -291,10 +295,12 @@ final class NearGpu {
          this.sort(cameraX, cameraZ);
       }
 
-      this.map(surface, cameraX, cameraZ);
+      long before = System.nanoTime();
+      this.map(surface, cameraX, cameraY, cameraZ);
       int active = Units.active(Units.MASK);
       GL11C.glBindTexture(GL11C.GL_TEXTURE_2D, this.mapTexture);
       this.sendMap(false);
+      this.took += (System.nanoTime() - before - this.took) / 64;
       GL11C.glBindTexture(GL11C.GL_TEXTURE_2D, 0);
       org.lwjgl.opengl.GL13C.glActiveTexture(active);
       GL15C.glBindBuffer(GL31C.GL_PIXEL_UNPACK_BUFFER, unpack);
@@ -373,7 +379,7 @@ final class NearGpu {
          int at = at(cell.x * side + x, cell.z * side + z);
          boolean has = there && cell.chunks[(z >> cell.half) * 2 + (x >> cell.half)];
          this.map[at] = (byte)(has ? this.map[at] | mark : this.map[at] & ~mark);
-         this.ready[at] &= cell.half == 1;
+         this.stale[at] |= cell.half == 0;
       }
    }
 
@@ -408,7 +414,7 @@ final class NearGpu {
       return (chunkZ & this.side - 1) * this.side + (chunkX & this.side - 1);
    }
 
-   private void map(Surface surface, double cameraX, double cameraZ) {
+   private void map(Surface surface, double cameraX, double cameraY, double cameraZ) {
       this.cameraX = cameraX;
       this.cameraZ = cameraZ;
       int middleX = (int)Math.floor(cameraX / 16);
@@ -428,16 +434,16 @@ final class NearGpu {
       }
 
       ClientLevel level = Minecraft.getInstance().level;
-      // (Sodium: one more for the last block before the next chunk.)
-      int reach = Minecraft.getInstance().options.getEffectiveRenderDistance() + 1;
-      // What the game had at the place left behind says nothing about the next visit.
-      for (int z = this.readyZ - this.readyReach; z <= this.readyZ + this.readyReach && (middleX != this.readyX || middleZ != this.readyZ || reach != this.readyReach); z++) {
+      // (Sodium also draws some past its distance, more or fewer from frame to frame.)
+      int reach = Minecraft.getInstance().options.getEffectiveRenderDistance() + 2;
+      for (int z = this.readyZ - this.readyReach; z <= this.readyZ + this.readyReach; z++) {
          for (int x = this.readyX - this.readyReach; x <= this.readyX + this.readyReach; x++) {
+            int at = at(x, z);
+            this.listed[at] = 0;
+            // What the game had at the place left behind says nothing about the next visit.
             if (Math.abs(x - middleX) > reach || Math.abs(z - middleZ) > reach) {
-               int at = at(x, z);
-               this.ready[at] = false;
-               this.settled[at] = false;
-               this.waiting[at] = 0;
+               this.stale[at] = true;
+               this.built[at] = 0;
             }
          }
       }
@@ -445,43 +451,53 @@ final class NearGpu {
       this.readyX = middleX;
       this.readyZ = middleZ;
       this.readyReach = reach;
+      lowest = (int)Math.floor(cameraY / 16) - SECTIONS / 2;
       int[] before = this.games.toIntArray();
       for (int at : before) {
          this.map[at] &= ~GAME;
+         this.hidden[at] = 0;
       }
 
       this.games.clear();
-      this.asked.clear();
+      boolean known = Drawn.each((x, y, z) -> {
+         int bit = y - lowest;
+         if (bit >= 0 && bit < SECTIONS && Math.abs(x - middleX) <= reach && Math.abs(z - middleZ) <= reach) {
+            this.listed[at(x, z)] |= 1L << bit;
+         }
+      });
+      boolean packed = FarRender.packed();
+      int inner = Math.max(reach - 2 - RING, 0);
       for (int dz = -reach; dz <= reach; dz++) {
          for (int dx = -reach; dx <= reach; dx++) {
             int cx = middleX + dx;
             int cz = middleZ + dz;
             int at = at(cx, cz);
-            if ((this.map[at] & BLOCKS) == 0) {
+            if ((this.map[at] & BLOCKS) == 0 || known && this.listed[at] == 0) {
                continue;
             }
 
-            boolean within = FarView.drawn(cx, cz, cameraX, cameraZ);
-            // Those not ready at every frame: faces made anew forget it, and ours would show through the game's leaves until then.
-            if ((cx + cz * 3 & 7) == this.turn || within && !this.ready[at]) {
-               this.ready[at] = this.ready(level, cx, cz);
+            // (The last ones in every frame: they are let go of as soon as a chunk next to them is, though still named.)
+            if ((cx + cz * 3 & 7) == this.turn || (this.listed[at] & ~this.built[at]) != 0 || this.stale[at] || this.builtFrom[at] != lowest || dx * dx + dz * dz >= inner * inner) {
+               this.look(level, cx, cz, at);
             }
 
-            if (this.ready[at] && within && this.settled[at]) {
+            long drawn = this.listed[at] & this.built[at];
+            if (!known) {
+               // Its rule, and a moment for what is ready to be drawn.
+               drawn = this.built[at] != 0 && System.nanoTime() - this.since[at] > REST ? this.built[at] & range(cameraY) : 0;
+            }
+
+            if (drawn != 0 && (packed || !known) && !FarView.drawn(cx, cz, cameraX, cameraZ)) {
+               drawn = 0;
+            }
+
+            if (drawn != 0) {
+               this.hidden[at] = (drawn | this.empty[at]) & (packed ? range(cameraY) : -1L);
                this.map[at] |= GAME;
                this.games.add(at);
-            } else if (this.ready[at] && (within || this.settled[at])) {
-               this.asked.add(cx);
-               this.asked.add(cz);
-               this.ask[at] = true;
-            } else {
-               this.settled[at] = false;
-               this.waiting[at] = 0;
             }
          }
       }
-
-      this.ask(level);
 
       if (cameraX == this.lostX && cameraZ == this.lostZ) {
          for (int at : before) {
@@ -493,77 +509,58 @@ final class NearGpu {
       this.lostZ = cameraZ;
    }
 
+   /** The sections the game draws by its rule, or has whole with a pack. */
+   private static long range(double cameraY) {
+      int from = Math.clamp(FarView.section(false, cameraY) - lowest, 0, SECTIONS);
+      int to = Math.clamp(FarView.section(true, cameraY) + 1 - lowest, 0, SECTIONS);
+      return to <= from ? 0 : (1L << to) - (1L << from);
+   }
+
+   /** Finds which of a chunk's sections, where we have blocks, the game has ready. */
+   private void look(ClientLevel level, int x, int z, int at) {
+      this.stale[at] = false;
+      this.builtFrom[at] = lowest;
+      Cell cell = this.cells.get(key(x >> 1, z >> 1));
+      LevelChunk chunk = level.getChunkSource().getChunk(x, z, false);
+      long built = 0;
+      long empty = 0;
+      if (cell != null && chunk != null) {
+         int c = (z & 1) * 2 + (x & 1);
+         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+         for (int y = Math.max(cell.low[c], lowest); y <= Math.min(cell.high[c], lowest + SECTIONS - 1); y++) {
+            int s = level.getSectionIndexFromSectionY(y);
+            long bit = 1L << y - lowest;
+            if (s < 0 || s >= chunk.getSectionsCount() || chunk.getSection(s).hasOnlyAir()) {
+               empty |= bit;
+            } else if (Mc.shown(pos.set(x * 16 + 8, y * 16 + 8, z * 16 + 8))) {
+               built |= bit;
+            }
+         }
+      }
+
+      if (built != 0 && this.built[at] == 0) {
+         this.since[at] = System.nanoTime();
+      }
+
+      this.built[at] = built;
+      this.empty[at] = empty;
+   }
+
+   /** Whether the game draws all of a chunk of ours. */
+   private boolean covered(Cell cell, int c, int at) {
+      int from = cell.low[c] - lowest;
+      int to = cell.high[c] - lowest;
+      if (from > to) {
+         return true;
+      }
+
+      long all = from < 0 || to >= SECTIONS ? 0 : (1L << to + 1) - (1L << from);
+      return all != 0 && (this.hidden[at] & all) == all;
+   }
+
    /** Whether this chunk is left to the game in this frame. (The map repeats: only for chunks nearer than half of it.) */
    boolean games(int chunkX, int chunkZ) {
       return Math.abs(chunkX - this.readyX) <= this.readyReach && Math.abs(chunkZ - this.readyZ) <= this.readyReach && (this.map[at(chunkX, chunkZ)] & GAME) != 0;
-   }
-
-   /** Ours go when the game's are drawn, and come when they no longer are. */
-   private void ask(ClientLevel level) {
-      if (this.asked.isEmpty()) {
-         return;
-      }
-
-      this.drawn.clear();
-      boolean known = Drawn.each((x, y, z) -> {
-         if (Math.abs(x - this.readyX) <= this.readyReach && Math.abs(z - this.readyZ) <= this.readyReach && this.ask[at(x, z)]) {
-            this.drawn.add(net.minecraft.core.SectionPos.asLong(x, y, z));
-         }
-      });
-      long now = System.nanoTime();
-      for (int i = 0; i < this.asked.size(); i += 2) {
-         int cx = this.asked.getInt(i);
-         int cz = this.asked.getInt(i + 1);
-         int at = at(cx, cz);
-         this.ask[at] = false;
-         if (this.waiting[at] == 0) {
-            this.waiting[at] = now;
-         }
-
-         long waited = now - this.waiting[at];
-         int parts = known ? this.parts(level, cx, cz) : waited > REST ? 2 : 0;
-         if (parts == 0 || this.partly[at] == 0) {
-            this.partly[at] = parts == 0 ? 0 : now;
-         }
-
-         // (One the game lets go of has no need of all its parts.)
-         if (this.settled[at] ? parts > 0 && known : parts == 2 || parts == 1 && now - this.partly[at] > REST) {
-            if (!this.settled[at] && waited > 0 && waited < 1_000_000_000L) {
-               this.late++;
-               this.latest = Math.max(this.latest, waited);
-            }
-
-            this.settled[at] = true;
-            this.map[at] |= GAME;
-            this.games.add(at);
-         } else if (this.settled[at]) {
-            this.settled[at] = false;
-            this.waiting[at] = 0;
-         }
-      }
-   }
-
-   /** Of the sections the game has of a chunk where we have blocks: 2, all are drawn, 1, some, 0, none. */
-   private int parts(ClientLevel level, int x, int z) {
-      Cell cell = this.cells.get(key(x >> 1, z >> 1));
-      LevelChunk chunk = level.getChunkSource().getChunk(x, z, false);
-      if (cell == null || chunk == null) {
-         return 0;
-      }
-
-      int c = (z & 1) * 2 + (x & 1);
-      boolean some = false;
-      boolean all = true;
-      for (int y = cell.low[c]; y <= cell.high[c]; y++) {
-         int s = level.getSectionIndexFromSectionY(y);
-         if (s >= 0 && s < chunk.getSectionsCount() && !chunk.getSection(s).hasOnlyAir()) {
-            boolean there = this.drawn.contains(net.minecraft.core.SectionPos.asLong(x, y, z));
-            some |= there;
-            all &= there;
-         }
-      }
-
-      return some ? all ? 2 : 1 : 0;
    }
 
    /** Whether the chunk's water is drawn in its own place, by the game or as blocks not yet sinking into the surface. */
@@ -584,50 +581,43 @@ final class NearGpu {
       double dx = x * 16 + 8 - this.cameraX;
       double dz = z * 16 + 8 - this.cameraZ;
       double most = FarView.game();
-      return this.ready[at(x, z)] && dx * dx + dz * dz < most * most && (this.map[at(x, z)] & BLOCKS) != 0;
-   }
-
-   /** Whether the game has everything of the chunk that we would show. */
-   private boolean ready(ClientLevel level, int x, int z) {
-      Cell cell = this.cells.get(key(x >> 1, z >> 1));
-      LevelChunk chunk = level.getChunkSource().getChunk(x, z, false);
-      if (cell == null || chunk == null) {
-         return false;
-      }
-
-      int c = (z & 1) * 2 + (x & 1);
-      BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-      for (int y = cell.low[c]; y <= cell.high[c]; y++) {
-         int s = level.getSectionIndexFromSectionY(y);
-         if (s < 0 || s >= chunk.getSectionsCount()) {
-            continue;
-         }
-
-         LevelChunkSection section = chunk.getSection(s);
-         if (!section.hasOnlyAir() && !Mc.shown(pos.set(x * 16 + 8, y * 16 + 8, z * 16 + 8))) {
-            return false;
-         }
-      }
-
-      return true;
+      return this.listed[at(x, z)] != 0 && dx * dx + dz * dz < most * most && (this.map[at(x, z)] & BLOCKS) != 0;
    }
 
    private void sendMap(boolean first) {
-      if (!first && Arrays.equals(this.map, this.sentMap)) {
-         return;
-      }
-
-      System.arraycopy(this.map, 0, this.sentMap, 0, this.map.length);
-      this.mapBuffer.clear();
-      this.mapBuffer.put(this.map).flip();
       GL11C.glPixelStorei(GL11C.GL_UNPACK_ALIGNMENT, 4);
       GL11C.glPixelStorei(GL11C.GL_UNPACK_ROW_LENGTH, 0);
       GL11C.glPixelStorei(GL11C.GL_UNPACK_SKIP_PIXELS, 0);
       GL11C.glPixelStorei(GL11C.GL_UNPACK_SKIP_ROWS, 0);
       if (first) {
-         GL11C.glTexImage2D(GL11C.GL_TEXTURE_2D, 0, GL30C.GL_R8UI, this.side, this.side, 0, GL30C.GL_RED_INTEGER, GL11C.GL_UNSIGNED_BYTE, this.mapBuffer);
-      } else {
-         GL11C.glTexSubImage2D(GL11C.GL_TEXTURE_2D, 0, 0, 0, this.side, this.side, GL30C.GL_RED_INTEGER, GL11C.GL_UNSIGNED_BYTE, this.mapBuffer);
+         this.mapBuffer.clear();
+         GL11C.glTexImage2D(GL11C.GL_TEXTURE_2D, 0, GL30C.GL_RG32UI, this.side, this.side, 0, GL30C.GL_RG_INTEGER, GL11C.GL_UNSIGNED_INT, this.mapBuffer.put(this.sentMap).flip());
+         return;
+      }
+
+      // Only rows that changed, those next to each other at once.
+      int from = -1;
+      for (int row = 0; row <= this.side; row++) {
+         boolean changed = false;
+         for (int at = row * this.side; row < this.side && at < (row + 1) * this.side; at++) {
+            // The map's eight bits, then the sections'.
+            int one = this.map[at] & 0xFF | (int)this.hidden[at] << 8;
+            int two = (int)(this.hidden[at] >>> 24);
+            if (this.sentMap[at * 2] != one || this.sentMap[at * 2 + 1] != two) {
+               this.sentMap[at * 2] = one;
+               this.sentMap[at * 2 + 1] = two;
+               changed = true;
+            }
+         }
+
+         if (changed && from < 0) {
+            from = row;
+         } else if (!changed && from >= 0) {
+            this.mapBuffer.clear();
+            this.mapBuffer.put(this.sentMap, from * this.side * 2, (row - from) * this.side * 2).flip();
+            GL11C.glTexSubImage2D(GL11C.GL_TEXTURE_2D, 0, 0, from, this.side, row - from, GL30C.GL_RG_INTEGER, GL11C.GL_UNSIGNED_INT, this.mapBuffer);
+            from = -1;
+         }
       }
    }
 
@@ -639,8 +629,6 @@ final class NearGpu {
       this.bases.clear();
       this.faces = 0;
       FrustumIntersection seen = new FrustumIntersection(projection.mul(view, new Matrix4f()), false);
-      int lowest = FarView.section(false, cameraY);
-      int highest = FarView.section(true, cameraY);
       com.afaics.Quality quality = this.world.quality;
       List<Section> wet = new ArrayList<>();
       for (Cell cell : this.order) {
@@ -658,7 +646,7 @@ final class NearGpu {
          for (int c = 0; c < 4 && (covered || other); c++) {
             int span = 1 << cell.half;
             byte map = this.map[at((cell.x * 2 + (c & 1)) * span, (cell.z * 2 + (c >> 1)) * span)];
-            covered &= !cell.chunks[c] || (map & GAME) != 0;
+            covered = covered && (!cell.chunks[c] || this.covered(cell, c, at(cell.x * 2 + (c & 1), cell.z * 2 + (c >> 1))));
             other &= !cell.chunks[c] || (map & (cell.half == 0 ? HALF : BLOCKS)) != 0;
          }
 
@@ -666,7 +654,7 @@ final class NearGpu {
          float most = (float)FarView.most(x, z, x + size, z + size);
          float low = (float)(cell.sections[0].y * (double)size - cameraY);
          float high = (float)((cell.sections[cell.sections.length - 1].y + 1) * (double)size - cameraY);
-         if (other || cell.distance > (cell.half == 0 ? quality.near() : Shaders.sink(1)) || covered && cell.sections[0].y * size >> 4 >= lowest && ((cell.sections[cell.sections.length - 1].y + 1) * size >> 4) - 1 <= highest
+         if (other || cell.distance > (cell.half == 0 ? quality.near() : Shaders.sink(1)) || covered
             || !seen.testAab(x, low - most - 8, z, x + size, high - least + 8, z + size)) {
             continue;
          }
@@ -758,7 +746,7 @@ final class NearGpu {
 
    /** For the log. */
    String report() {
-      return String.format(java.util.Locale.ROOT, "blocks: %,d faces of %,d in %d draws, %d MB, %d chunks taken back, %d late by up to %.0f ms", this.faces, this.kept, this.solids + this.waters, (this.room * 8L >> 20) + 2, this.lost, this.late, this.latest / 1e6);
+      return String.format(java.util.Locale.ROOT, "blocks: %,d faces of %,d in %d draws, %d MB, %d chunks taken back, map %.2f ms", this.faces, this.kept, this.solids + this.waters, (this.room * 8L >> 20) + 2, this.lost, this.took / 1e6);
    }
 
    void free() {

@@ -142,6 +142,7 @@ public final class SetupTest {
       step("water", 1, () -> FarRender.cut = true);
       // Over the land: chunks change from ours to the game's all the time.
       step("fly", 12, () -> { });
+      step("fly-back", 10, () -> { });
       step("water-back", 1, () -> {
          game.options.renderDistance().set(Integer.getInteger("afaics.distance", 12));
          game.options.broadcastOptions();
@@ -314,8 +315,8 @@ public final class SetupTest {
 
       if (at >= 0) {
          Step step = STEPS.get(at);
-         if (step.name.equals("fly")) {
-            game.player.setPos(game.player.getX() + 1, game.player.getY(), game.player.getZ());
+         if (step.name.startsWith("fly")) {
+            game.player.setPos(game.player.getX() + (step.name.equals("fly") ? 1 : -1), game.player.getY(), game.player.getZ());
          }
 
          if (step.name.equals("changes") && ++changes % 4 == 0) {

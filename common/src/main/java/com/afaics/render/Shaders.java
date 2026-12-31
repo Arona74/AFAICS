@@ -52,8 +52,8 @@ public final class Shaders {
       uniform usampler2D afaicsMask;
       uniform ivec2 afaicsCamera;
       uniform vec2 afaicsWithin;
-      // The sections the game draws, lowest and highest.
-      uniform ivec2 afaicsGame;
+      // The lowest section the map has a bit for.
+      uniform int afaicsGame;
       uniform vec2 afaicsOver;
       uniform vec2 afaicsSink;
       // The quality: points to where the finest level and the others begin to change and where they have; blocks to the large ones.
@@ -81,7 +81,18 @@ public final class Shaders {
           return vec4(colour.rgb * afaicsDim(all, from), float(all & 15));
       }
       uint afaicsMap(ivec2 block) {
-          return texelFetch(afaicsMask, block >> 4 & textureSize(afaicsMask, 0).x - 1, 0).r;
+          return texelFetch(afaicsMask, block >> 4 & textureSize(afaicsMask, 0).x - 1, 0).r & 255u;
+      }
+      // Whether the game itself draws these sections (16 blocks high) of the chunk: a bit each, see NearGpu.
+      bool afaicsHidden(ivec2 block, int low, int high) {
+          uvec2 all = texelFetch(afaicsMask, block >> 4 & textureSize(afaicsMask, 0).x - 1, 0).rg;
+          ivec2 at = ivec2(low, high) - afaicsGame;
+          if (at.x < 0 || at.y > 55) {
+              return false;
+          }
+          uint one = at.x < 24 ? all.r >> uint(at.x + 8) : all.g >> uint(at.x - 24);
+          uint two = at.y < 24 ? all.r >> uint(at.y + 8) : all.g >> uint(at.y - 24);
+          return (one & two & 1u) != 0u;
       }
       // How far blocks have gone down into the surface: large: where there are the larger ones behind the player's.
       float afaicsInto(float blocks, bool large) {
@@ -109,7 +120,7 @@ public final class Shaders {
           afaicsMaterial = solid ? int(look.x >> 24 & 15u) : 12;
           afaicsShown = vec4(0.0);
           afaicsPlace = vec3(0.0);
-          if ((map & 1u) != 0u && first.y >> 4 >= afaicsGame.x && first.y + (side == 2 || side == 3 ? 0 : size.y - 1) >> 4 <= afaicsGame.y) {
+          if ((map & 1u) != 0u && afaicsHidden(first.xz, first.y >> 4, first.y + (side == 2 || side == 3 ? 0 : size.y - 1) >> 4)) {
               return;
           }
           // Small and large blocks change over by squares of 32.
@@ -359,7 +370,7 @@ public final class Shaders {
       GL20C.glUniform1i(GL20C.glGetUniformLocation(program, "afaicsKind"), 0);
       GL20C.glUniform3f(GL20C.glGetUniformLocation(program, "afaicsOffset"), x, y, z);
       GL20C.glUniform1f(GL20C.glGetUniformLocation(program, "afaicsHole"), FarView.hole());
-      GL20C.glUniform2i(GL20C.glGetUniformLocation(program, "afaicsGame"), FarView.section(false, -y), FarView.section(true, -y));
+      GL20C.glUniform1i(GL20C.glGetUniformLocation(program, "afaicsGame"), NearGpu.lowest);
       GL20C.glUniform2f(GL20C.glGetUniformLocation(program, "afaicsOver"), moved != null ? moved[0] : quality.sinks(), moved != null ? moved[1] : quality.near());
       GL20C.glUniform4f(GL20C.glGetUniformLocation(program, "afaicsShape"), reach - 44, reach * 9 / 14, reach, quality.change());
       GL20C.glUniform2f(GL20C.glGetUniformLocation(program, "afaicsBend"), FarView.flat() * FarView.flat(), (float)FarView.bend());

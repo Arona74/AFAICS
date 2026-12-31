@@ -236,7 +236,7 @@ public final class FarRender {
             world.halves.camera(x, z);
          }
 
-         world.nearGpu.send(surface, x, z);
+         world.nearGpu.send(surface, x, y, z);
          world.nearGpu.look(view, projection, x, y, z);
       }
 
