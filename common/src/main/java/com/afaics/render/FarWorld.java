@@ -6,6 +6,7 @@ import com.afaics.Settings;
 import com.afaics.api.BlockLand;
 import com.afaics.api.FarLand;
 import com.afaics.api.FarLands;
+import com.afaics.api.FarProgress;
 import com.afaics.iris.IrisLink;
 import com.afaics.mixin.BiomeManagerAccessor;
 import com.afaics.near.FarTiles;
@@ -44,6 +45,8 @@ public final class FarWorld {
    /** -Dafaics.keep=false: the far surface is made anew every time. */
    private static final boolean KEEP = !"false".equals(System.getProperty("afaics.keep"));
    private static final Colours COLOURS = new Colours();
+   /** In a tile of the blocks, and of the finest surface. */
+   private static final long CHUNKS = 64;
    private static ClientLevel level;
    private static FarWorld current;
    /** The game is closing: no world is opened any more. */
@@ -209,6 +212,33 @@ public final class FarWorld {
       }
 
       return this.meadow;
+   }
+
+   /** What is there of each part, the nearest first. */
+   List<FarProgress.Part> parts() {
+      List<FarProgress.Part> parts = new ArrayList<>();
+      if (BLOCKS && this.near.tilesWanted() > 0) {
+         parts.add(new FarProgress.Part(FarProgress.Kind.BLOCKS, this.quality.near(), this.near.tilesThere() * CHUNKS, this.near.tilesWanted() * CHUNKS));
+      }
+
+      Surface surface = this.surface;
+      if (surface != null) {
+         if (surface.exactWanted() > 0) {
+            parts.add(new FarProgress.Part(FarProgress.Kind.EXACT, this.quality.blocks(1), surface.exactThere() * CHUNKS, surface.exactWanted() * CHUNKS));
+         }
+
+         int all = surface.all();
+         parts.add(new FarProgress.Part(FarProgress.Kind.FAR, this.quality.blocks(surface.levels), surface.missing() < 0 ? 0 : all - surface.missing(), all));
+      }
+
+      return parts;
+   }
+
+   /** Not opened yet, or the land's maker is not ready. */
+   boolean waiting() {
+      RemoteLand remote = this.remote;
+      FarLand land = this.land;
+      return !this.opened || (remote != null ? !remote.ready() : land != null && !land.ready());
    }
 
    FarLand land() {

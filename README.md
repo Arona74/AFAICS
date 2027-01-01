@@ -85,7 +85,7 @@ You find them in three places:
 | Haze | How far away land melts into the sky, 8,000 to 160,000 blocks, or none. Without a shader pack only | 80,000 |
 | World curve | The far land bends down as on a round planet, 100% (the Earth's) to 10,000% | Off |
 | Threads | How many processor threads make the land | Half of them, 8 at most |
-| Show progress | The line in the corner | On |
+| Show progress | The line in the corner. With Worldgen Accelerator 0.77.4 or later, its panel shows instead | On |
 
 If the game runs slowly while land is being made, use fewer threads. To save graphics memory, choose a lower quality or a shorter distance.
 

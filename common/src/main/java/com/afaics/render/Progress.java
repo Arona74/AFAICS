@@ -2,6 +2,7 @@ package com.afaics.render;
 
 import com.afaics.Afaics;
 import com.afaics.Settings;
+import com.afaics.api.FarProgress;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
@@ -18,7 +19,7 @@ public final class Progress {
 
    /** The line for a corner of the screen, or null: nothing to say. */
    public static Component line() {
-      if (!Settings.progress || !Afaics.active() || Minecraft.getInstance().options.hideGui || FarRender.failed()) {
+      if (!Settings.progress || !Afaics.active() || Minecraft.getInstance().options.hideGui || FarRender.failed() || FarProgress.shown()) {
          since = 0;
          return null;
       }

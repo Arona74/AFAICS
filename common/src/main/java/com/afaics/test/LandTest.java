@@ -57,6 +57,9 @@ public final class LandTest {
    private static int count;
    private static int shown = -1;
    /** Which frame is being timed at the border. */
+   /** Only pictures of the lines in the corner (ours or another mod's), every 3 s until the land is there and for a while after. */
+   private static final boolean HUD = Boolean.getBoolean("afaics.hud");
+   private static double nextHud = 1;
    private static int timed = -1;
    private static int changedY;
    private static Screen answered;
@@ -100,7 +103,7 @@ public final class LandTest {
          }
 
          game.options.pauseOnLostFocus = false;
-         game.options.hideGui = true;
+         game.options.hideGui = !HUD;
          game.options.renderDistance().set(Integer.getInteger("afaics.distance", 12));
          game.options.cloudStatus().set(CloudStatus.OFF);
          game.options.bobView().set(false);
@@ -221,6 +224,19 @@ public final class LandTest {
 
    /** After every frame. */
    public static void after(Minecraft game) {
+      if (HUD && (stage == 2 || stage == 21) && seconds() >= nextHud) {
+         shoot(game, String.format(Locale.ROOT, "hud%s-%03d", stage == 2 ? "" : "-after", (int)seconds()));
+         nextHud = seconds() + 3;
+      }
+
+      if (stage == 21) {
+         if (seconds() > 16) {
+            done(game);
+         }
+
+         return;
+      }
+
       if (stage == 2 && Afaics.active() && FarRender.missing() < 0 && seconds() < 60) {
          // (The land is not opened yet.)
          return;
@@ -253,6 +269,12 @@ public final class LandTest {
             }
 
             FarRender.list(game.gameDirectory.toPath().resolve("afaics-test").resolve("looks.txt"));
+            if (HUD) {
+               nextHud = 1;
+               next(21);
+               return;
+            }
+
             next(BORDER != null ? 17 : GRASS != null ? 16 : ZOOM ? 15 : 3);
          }
       } else if (stage == 3) {

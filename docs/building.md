@@ -66,3 +66,7 @@ Delete the game folder's `afaics/servers` before a first visit, and the server w
 ## Making land for it
 
 A mod can make far land for its worlds: register a `FarLands.Source` (package `com.afaics.api`). It fills tiles with heights, water and kinds of ground. For the blocks near by, `FarLand.blocks()` returns a `BlockLand`, which fills groups of 8 × 8 chunks. The large blocks come from `FarLand.exact(tile, blocks)`, which gives the exact surface and all blocks of the same place in one go. If your land works out large pieces of country at once and keeps only a few, return true from `FarLand.sweep()`: far tiles are then asked one direction after the other.
+
+## Showing its progress
+
+A mod can show how much of the far land is there: `FarProgress.parts()` (same package, 0.2.2 and later, render thread) gives each part's reach and how much of it is there. While a mod asks for it, AFAICS leaves out its own line in the corner. [Worldgen Accelerator](https://github.com/Arona74/wgaccel) shows it in its LOD panel.

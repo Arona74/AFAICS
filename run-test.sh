@@ -24,6 +24,7 @@
 # RELOADS=true with it: loads the textures six times while land is made (delete the world's afaics folder first).
 # SKIP=end,pack-end with it: leaves these steps out.
 # SERVER=localhost:25599: joins that one and only looks.
+# HUD=true with WORLD=ftf: only pictures of the lines in the corner while the land is made.
 # LIMIT=60: the pictures after that many seconds however much land is missing.
 # Refuses to run beside another game. Stops at the first crash. Only ever stops the game it started itself.
 export JAVA_HOME="${JAVA_HOME_21:-/c/Program Files/Eclipse Adoptium/jdk-21.0.13.9-hotspot}"
@@ -39,7 +40,7 @@ rm -f "$L" run-test.log
 # Without a sound.
 O=versions/$MC/$PART/${RUN:-run}/options.txt
 if grep -q '^soundCategory_master:' "$O" 2>/dev/null; then sed -i 's/^soundCategory_master:.*/soundCategory_master:0.0/' "$O"; else mkdir -p "$(dirname "$O")"; echo 'soundCategory_master:0.0' >> "$O"; fi
-./gradlew -Pmc=$MC ${RUN:+-Prun=$RUN} :$MC:$PART:$TASK "-Ptest=$1" ${OFF:+-Poff} ${FPS:+-Pfps=$FPS} ${SOFT:+-Psoft=$SOFT} ${SCENES:+-Pscenes=$SCENES} ${WORLD:+-Pworld=$WORLD -Pwidth=2560 -Pheight=1440} ${LABEL:+-Plabel=$LABEL} ${WAIT:+-Pwait=$WAIT} ${LIMIT:+-Plimit=$LIMIT} ${SHADE:+-Pshade=$SHADE} ${GRASS:+-Pgrass=$GRASS} ${BORDER:+-Pborder=$BORDER} ${MEADOW:+-Pmeadow=$MEADOW} ${DISTANCE:+-Pdistance=$DISTANCE} ${QUALITY:+-Pquality=$QUALITY} ${SMALLEST:+-Psmallest=$SMALLEST} ${TOGETHER:+-Ptogether=$TOGETHER} ${THREADS:+-Pthreads=$THREADS} ${NEAR:+-Pnear=$NEAR} ${HALVES:+-Phalves=$HALVES} ${ZOOM:+-Pzoom=$ZOOM} ${KEEP:+-Pkeep=$KEEP} ${LANDVERSION:+-Plandversion=$LANDVERSION} ${SAVE:+-Psave=$SAVE} ${SERVER:+-Pserver=$SERVER} ${SKIP:+-Pskip=$SKIP} ${REMOTE:+-Premote=$REMOTE} ${EXPLORE:+-Pexplore=$EXPLORE} ${RELOADS:+-Preloads=$RELOADS} ${CHECKED:+-Pchecked=$CHECKED} ${COMPARE:+-Pcompare=$COMPARE} "-Porg.gradle.java.installations.auto-detect=false" \
+./gradlew -Pmc=$MC ${RUN:+-Prun=$RUN} :$MC:$PART:$TASK "-Ptest=$1" ${OFF:+-Poff} ${FPS:+-Pfps=$FPS} ${SOFT:+-Psoft=$SOFT} ${SCENES:+-Pscenes=$SCENES} ${WORLD:+-Pworld=$WORLD -Pwidth=2560 -Pheight=1440} ${LABEL:+-Plabel=$LABEL} ${WAIT:+-Pwait=$WAIT} ${LIMIT:+-Plimit=$LIMIT} ${SHADE:+-Pshade=$SHADE} ${GRASS:+-Pgrass=$GRASS} ${BORDER:+-Pborder=$BORDER} ${MEADOW:+-Pmeadow=$MEADOW} ${DISTANCE:+-Pdistance=$DISTANCE} ${QUALITY:+-Pquality=$QUALITY} ${SMALLEST:+-Psmallest=$SMALLEST} ${TOGETHER:+-Ptogether=$TOGETHER} ${THREADS:+-Pthreads=$THREADS} ${NEAR:+-Pnear=$NEAR} ${HALVES:+-Phalves=$HALVES} ${ZOOM:+-Pzoom=$ZOOM} ${KEEP:+-Pkeep=$KEEP} ${LANDVERSION:+-Plandversion=$LANDVERSION} ${SAVE:+-Psave=$SAVE} ${SERVER:+-Pserver=$SERVER} ${SKIP:+-Pskip=$SKIP} ${REMOTE:+-Premote=$REMOTE} ${EXPLORE:+-Pexplore=$EXPLORE} ${RELOADS:+-Preloads=$RELOADS} ${CHECKED:+-Pchecked=$CHECKED} ${COMPARE:+-Pcompare=$COMPARE} ${HUD:+-Phud=$HUD} "-Porg.gradle.java.installations.auto-detect=false" \
   "-Porg.gradle.java.installations.paths=C:\\Program Files\\Eclipse Adoptium\\jdk-21.0.13.9-hotspot,C:\\Program Files\\Eclipse Adoptium\\jdk-25.0.5.8-hotspot" > run-test.log 2>&1 &
 G=$!
 END=$(( $(date +%s) + ${2:-110} ))

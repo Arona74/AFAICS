@@ -74,6 +74,9 @@ public final class Surface {
    private volatile boolean noFiner;
    private final AtomicInteger refining = new AtomicInteger();
    private int rough = -1;
+   /** Finest tiles past the blocks, and those of them that are exact. */
+   private int exactWanted;
+   private int exactThere;
    private long refined;
    private volatile boolean closed;
    private volatile int paint;
@@ -435,6 +438,8 @@ public final class Surface {
    private void lookFiner(double cameraX, double cameraZ, double lookX, double lookZ) {
       List<Wanted> list = new ArrayList<>();
       int rough = 0;
+      int exactWanted = 0;
+      int exactThere = 0;
       for (int level = 0; level < this.levels; level++) {
          int size = Levels.size(level);
          for (int dz = 0; dz < this.side; dz++) {
@@ -442,13 +447,16 @@ public final class Surface {
                int x = this.firstX[level] + dx;
                int z = this.firstZ[level] + dz;
                Tile tile = this.shown(level, x, z);
+               if (level == 0 && this.furthest(x, z, size, cameraX, cameraZ) > this.quality.covered()) {
+                  exactWanted++;
+                  exactThere += tile != null && tile.made.exact && (this.halves == null || !this.halves.lacks(x, z)) ? 1 : 0;
+               }
+
                if (tile == null || tile.made.outdated && level > 0 || tile.made.exact && (level > 0 || this.halves == null || !this.halves.lacks(x, z))) {
                   continue;
                }
 
-               double offX = Math.abs((x + 0.5) * size - cameraX) + size / 2.0;
-               double offZ = Math.abs((z + 0.5) * size - cameraZ) + size / 2.0;
-               double furthest = Math.sqrt(offX * offX + offZ * offZ);
+               double furthest = this.furthest(x, z, size, cameraX, cameraZ);
                if (level == 0) {
                   if (furthest > this.quality.covered()) {
                      rough++;
@@ -482,6 +490,29 @@ public final class Surface {
       }
 
       this.rough = rough;
+      this.exactWanted = exactWanted;
+      this.exactThere = exactThere;
+   }
+
+   /** Blocks from the camera to the tile's furthest corner. */
+   private double furthest(int x, int z, int size, double cameraX, double cameraZ) {
+      double offX = Math.abs((x + 0.5) * size - cameraX) + size / 2.0;
+      double offZ = Math.abs((z + 0.5) * size - cameraZ) + size / 2.0;
+      return Math.sqrt(offX * offX + offZ * offZ);
+   }
+
+   /** 0: this land has no exact tiles, or it is not known yet. */
+   public int exactWanted() {
+      return this.noFiner ? 0 : this.exactWanted;
+   }
+
+   public int exactThere() {
+      return this.exactThere;
+   }
+
+   /** Tiles of all levels together. */
+   public int all() {
+      return this.levels * this.side * this.side;
    }
 
    /** Tiles that will still get better; -1: not known. */

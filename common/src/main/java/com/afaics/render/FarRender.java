@@ -1,11 +1,13 @@
 package com.afaics.render;
 
 import com.afaics.Afaics;
+import com.afaics.api.FarProgress;
 import com.afaics.iris.IrisLink;
 import com.afaics.land.TestLand;
 import com.afaics.platform.Mc;
 import com.afaics.surface.Surface;
 import com.mojang.blaze3d.pipeline.RenderTarget;
+import java.util.List;
 import net.minecraft.client.Minecraft;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
@@ -106,6 +108,17 @@ public final class FarRender {
    public static float there() {
       FarWorld world = FarWorld.current();
       return world == null || world.surface() == null ? -1 : world.surface().there();
+   }
+
+   /** See {@link com.afaics.api.FarProgress}. */
+   public static List<FarProgress.Part> parts() {
+      FarWorld world = failed || TEST_LAND ? null : FarWorld.current();
+      return world == null ? List.of() : world.parts();
+   }
+
+   public static boolean waiting() {
+      FarWorld world = failed || TEST_LAND ? null : FarWorld.current();
+      return world != null && world.waiting();
    }
 
    /** Whether the shader pack in use has no place for far land. */

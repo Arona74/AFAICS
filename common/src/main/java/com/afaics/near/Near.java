@@ -94,6 +94,9 @@ public final class Near {
    private final long started = System.nanoTime();
    private volatile boolean complete;
    private volatile int left = -1;
+   /** Tiles whose chunks are needed, and those of them read or made. */
+   private volatile int tilesWanted;
+   private volatile int tilesThere;
    /** Chunks the game shows from the player on; whether there is land past them. */
    private volatile int game;
    private volatile boolean wide;
@@ -238,6 +241,14 @@ public final class Near {
    /** Pieces of work left; -1: not known yet. */
    public int missing() {
       return this.left;
+   }
+
+   public int tilesWanted() {
+      return this.tilesWanted;
+   }
+
+   public int tilesThere() {
+      return this.tilesThere;
    }
 
    public String report() {
@@ -444,16 +455,22 @@ public final class Near {
       int middleX = (int)Math.floor(this.cameraX / TILE);
       int middleZ = (int)Math.floor(this.cameraZ / TILE);
       List<long[]> tiles = new ArrayList<>();
+      int wanted = 0;
+      int there = 0;
       for (int x = middleX - reach; x <= middleX + reach; x++) {
          for (int z = middleZ - reach; z <= middleZ + reach; z++) {
             double distance = this.distance(x, z, TILE);
             long key = key(x, z);
+            wanted += distance < known ? 1 : 0;
+            there += distance < known && this.settled.contains(key) ? 1 : 0;
             if (distance < known && !this.settled.contains(key) && !this.tilesBusy.contains(key)) {
                tiles.add(new long[]{key, (long)Together.order(x, z, distance, this.cameraX, this.cameraZ, 0, 0)});
             }
          }
       }
 
+      this.tilesThere = there;
+      this.tilesWanted = wanted;
       tiles.sort(Comparator.comparingLong(tile -> tile[1]));
       this.tiles = this.opened ? tiles : List.of();
       this.nextTile = new AtomicInteger();
