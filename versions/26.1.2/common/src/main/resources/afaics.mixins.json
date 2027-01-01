@@ -16,6 +16,7 @@
     "LevelRendererMixin",
     "MinecraftMixin",
     "SodiumFadeMixin",
+    "SliderAccessor",
     "SpriteContentsAccessor",
     "iris.DHCompatMixin",
     "iris.StandardMacrosMixin"

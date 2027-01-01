@@ -2,7 +2,7 @@
 
 *As Far As I Can See.*
 
-Distant land for Minecraft, out to 57,000 blocks, with or without a shader pack. It replaces Voxy and Distant Horizons rather than running beside them.
+Distant land for Minecraft, out to 3,584 chunks (57,000 blocks), with or without a shader pack. It replaces Voxy and Distant Horizons rather than running beside them.
 
 > [!WARNING]
 > **This is a beta.** It is new and has been tested on one computer (Windows, AMD RX 9070 XT). Back up your worlds first. When you report a problem, please attach `logs/latest.log`.
@@ -15,10 +15,10 @@ Distant land for Minecraft, out to 57,000 blocks, with or without a shader pack.
 | Distance | What is drawn |
 |---|---|
 | Up to your render distance | The game's own chunks |
-| The next 128 blocks | The same land with real grass and flowers |
-| To about 800 blocks | Real blocks, trees and buildings |
-| To 1,200 blocks or more | Blocks twice as large; further when you zoom in, 1,660 at most |
-| To 57,000 blocks | A smooth surface with mountains, forests, rivers and seas |
+| The next 8 chunks | The same land with real grass and flowers |
+| To about 50 chunks | Real blocks, trees and buildings |
+| To 75 chunks or more | Blocks twice as large; further when you zoom in, 104 at most |
+| To 3,584 chunks, the horizon | A smooth surface with mountains, forests, rivers and seas |
 
 These are the distances with the quality set to High, see [Quality](#quality).
 
@@ -48,12 +48,12 @@ Remove Voxy and Distant Horizons first. With either of them installed, AFAICS sw
 
 | World | What you see |
 |---|---|
-| FreeTerraForged (tried on 1.21.1), singleplayer, with Worldgen Accelerator | All land to 57,000 blocks. Rough land in about half a minute, all details after 2 to 3 minutes |
+| FreeTerraForged (tried on 1.21.1), singleplayer, with Worldgen Accelerator | All land to 3,584 chunks. Rough land in about half a minute, all details after 2 to 3 minutes |
 | Conquest ReTerraForged (26.1.2), singleplayer, with Worldgen Accelerator | The same, but the furthest land takes about 5 minutes the first time |
-| The game's own overworlds (from Worldgen Accelerator 0.76.6 on), singleplayer | All land to 57,000 blocks, after about a minute on 26.1.2; longer on 1.21.1 |
-| Any other world, or without Worldgen Accelerator, singleplayer | Explored chunks out to about 800 blocks, also those from before you installed the mod |
+| The game's own overworlds (from Worldgen Accelerator 0.76.6 on), singleplayer | All land to 3,584 chunks, after about a minute on 26.1.2; longer on 1.21.1 |
+| Any other world, or without Worldgen Accelerator, singleplayer | Explored chunks out to about 50 chunks away, also those from before you installed the mod |
 | Servers that have AFAICS too | The same land as in singleplayer, see [On a server](#on-a-server) |
-| Other servers | The chunks you have seen yourself since you installed the mod, out to about 800 blocks |
+| Other servers | The chunks you have seen yourself since you installed the mod, out to about 50 chunks away |
 | The Nether | No far land |
 
 Times are from the test computer, for a first visit.
@@ -76,27 +76,27 @@ You find them in three places:
 | Setting | What it does | At first |
 |---|---|---|
 | Far land | On or off, without starting the game again | On |
-| Distance | 7,000, 14,000, 28,000 or 57,000 blocks | 57,000 |
+| Horizon | How far the far land goes: 448, 896, 1,792 or 3,584 chunks | 3,584 |
 | Quality | How finely the land is shaped: Low, Medium, High, Ultra, or Custom with the next three settings | High |
-| Blocks | How far there are real blocks, 320 to 1,600 | 880 |
-| Large blocks | How far there are blocks of 2 after those, 1,200 to 3,000, or none | 1,660 |
+| Blocks | How far there are real blocks, 20 to 100 chunks | 55 |
+| Large blocks | How far there are blocks of 2 after those, 75 to 188 chunks, or none | 104 |
 | Smooth surface | Coarse, normal or fine | Normal |
-| Real grass | How far beyond the game's chunks small plants are drawn, 0 to 256 blocks | 128 |
-| Haze | How far away land melts into the sky, 8,000 to 160,000 blocks, or none. Without a shader pack only | 80,000 |
+| Real grass | How far beyond the game's chunks small plants are drawn, 0 to 16 chunks | 8 |
+| Haze | How far away land melts into the sky, 32 to 10,000 chunks, or none. Under about 100 it is fog. Without a shader pack only | 5,000 |
 | World curve | The far land bends down as on a round planet, 100% (the Earth's) to 10,000% | Off |
 | Threads | How many processor threads make the land | Half of them, 8 at most |
 | Show progress | The line in the corner. With Worldgen Accelerator 0.77.4 or later, its panel shows instead | On |
 
 If the game runs slowly while land is being made, use fewer threads. To save graphics memory, choose a lower quality or a shorter distance.
 
-They are kept in `config/afaics.properties`.
+They are kept in `config/afaics.properties`, where lengths are in blocks (16 a chunk).
 
 ### Quality
 
 | | Low | Medium | High | Ultra |
 |---|---|---|---|---|
-| Real blocks up to | 450 | 640 | 880 | 1,200 |
-| Large blocks up to | none | 1,200 | 1,660 | 2,200 |
+| Real blocks up to (chunks) | 28 | 40 | 55 | 75 |
+| Large blocks up to (chunks) | none | 75 | 104 | 138 |
 | Smooth surface | Coarse | Normal | Normal | Fine |
 | All land there, first visit | 16 s | 30 s | 31 s | 58 s |
 | Near blocks there | 26 s | 35 s | 42 s | 68 s |
@@ -107,7 +107,7 @@ They are kept in `config/afaics.properties`.
 
 Measured in a FreeTerraForged world on the test computer at 2560 x 1440. Conquest worlds take longer.
 
-- **Low** has all land much sooner and suits weaker graphics cards. Far trees are only bumps, and the land ends at about 49,000 blocks.
+- **Low** has all land much sooner and suits weaker graphics cards. Far trees are only bumps, and the land ends at about 3,000 chunks.
 - **Ultra** shows trees and cliffs much further away, most of all through a spyglass.
 - What is already on disk is used again when you change the quality.
 
@@ -115,8 +115,8 @@ Measured in a FreeTerraForged world on the test computer at 2560 x 1440. Conques
 
 Put the same AFAICS jar in the server's `mods` folder, and Worldgen Accelerator to have land nobody has explored. Players who have AFAICS then get the far land from the server. Players without it can still join. FreeTerraForged needs the same loader (NeoForge or Fabric) on the server and for the players.
 
-- **With Worldgen Accelerator** (FreeTerraForged, Conquest ReTerraForged and the game's own overworlds): all land to 57,000 blocks, also what nobody has explored. In Conquest worlds this is slow for the first player in a place: near land takes 2 to 3 minutes, all land about 7 minutes (with Worldgen Accelerator 0.76.6 and 7 GB of memory for the server; longer with less). The server keeps what it made, so for the next player near land takes about 40 seconds.
-- **Other worlds, or without it:** the chunks saved on the server, out to about 800 blocks.
+- **With Worldgen Accelerator** (FreeTerraForged, Conquest ReTerraForged and the game's own overworlds): all land to 3,584 chunks, also what nobody has explored. In Conquest worlds this is slow for the first player in a place: near land takes 2 to 3 minutes, all land about 7 minutes (with Worldgen Accelerator 0.76.6 and 7 GB of memory for the server; longer with less). The server keeps what it made, so for the next player near land takes about 40 seconds.
+- **Other worlds, or without it:** the chunks saved on the server, out to about 50 chunks away.
 
 Each player's game keeps what it was sent, so the land is back within seconds after joining again. What other players build shows in your far land once you have been near it.
 
@@ -144,7 +144,7 @@ A pack has to support Distant Horizons. Tried so far: Complementary Unbound, BSL
 - With Photon and Bliss, grassy ground beyond the real grass looks too brown, and the steps of hills show as dark lines.
 - Far plants cast no shadows.
 - In Conquest without a shader pack, thick haze ends in a bright line at the horizon.
-- Past about 1,800 blocks, rock and snow are a quick guess until you come nearer.
+- Past about 110 chunks, rock and snow are a quick guess until you come nearer.
 - Not tried yet: NVIDIA and Intel graphics, and Linux.
 
 ## Files and disk space

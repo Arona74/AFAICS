@@ -14,6 +14,7 @@
     "LevelRendererAccessor",
     "LevelRendererMixin",
     "MinecraftMixin",
+    "SliderAccessor",
     "SpriteContentsAccessor",
     "iris.DHCompatMixin",
     "iris.StandardMacrosMixin"

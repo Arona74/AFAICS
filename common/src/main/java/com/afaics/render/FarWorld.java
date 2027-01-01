@@ -352,6 +352,7 @@ public final class FarWorld {
 
    /** Every client tick. */
    public static void tick() {
+      SodiumFollow.tick();
       if (Minecraft.getInstance().player != null) {
          for (var line = Afaics.said(); line != null; line = Afaics.said()) {
             Mc.say(line);

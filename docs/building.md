@@ -69,4 +69,4 @@ A mod can make far land for its worlds: register a `FarLands.Source` (package `c
 
 ## Showing its progress
 
-A mod can show how much of the far land is there: `FarProgress.parts()` (same package, 0.2.2 and later, render thread) gives each part's reach and how much of it is there. While a mod asks for it, AFAICS leaves out its own line in the corner. [Worldgen Accelerator](https://github.com/Arona74/wgaccel) shows it in its LOD panel.
+A mod can show how much of the far land is there: `FarProgress.parts()` (same package, 0.2.2 and later, render thread) gives each part's reach and how much of it is there. While a mod asks for it, AFAICS leaves out its own line in the corner. [Worldgen Accelerator](https://github.com/Arona74/wgaccel) shows it in its LOD panel. `FarSettings.open()` opens the settings page over the open screen.

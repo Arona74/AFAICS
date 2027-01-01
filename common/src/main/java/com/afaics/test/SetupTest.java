@@ -251,6 +251,8 @@ public final class SetupTest {
       step("curve", 2, () -> look(80_000, 300));
       step("curve-strong", 2, () -> look(80_000, 3_000));
       step("haze", 2, () -> look(24_000, 0));
+      step("haze-low", 2, () -> look(3_200, 0));
+      step("haze-least", 2, () -> look(512, 0));
       step("haze-none", 2, () -> look(0, 0));
       step("haze-usual", 1, () -> look(80_000, 0));
    }

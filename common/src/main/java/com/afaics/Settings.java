@@ -32,8 +32,8 @@ public final class Settings {
    public static volatile int haze = 80_000;
    /** How the far land bends down with distance, in percent of the Earth's curve; 0: flat. */
    public static volatile int curve;
-   /** What the pages let one choose of those two. */
-   public static final int[] HAZES = {0, 160_000, 80_000, 48_000, 32_000, 24_000, 16_000, 12_000, 8_000};
+   /** What the pages let one choose of those two (they say chunks: 10,000 down to 32). */
+   public static final int[] HAZES = {0, 160_000, 80_000, 48_000, 32_000, 24_000, 16_000, 12_000, 8_000, 6_400, 4_800, 3_200, 2_400, 1_600, 1_024, 512};
    public static final int[] CURVES = {0, 100, 200, 300, 500, 750, 1_000, 1_500, 2_000, 3_000, 5_000, 10_000};
    private static Path file;
    /** As they are in the file. */
@@ -166,7 +166,7 @@ public final class Settings {
       try {
          Files.createDirectories(file.getParent());
          try (Writer out = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
-            all.store(out, "AFAICS. distance: 3 (7,000 blocks) to 6 (57,000); quality: low, medium, high, ultra or custom, only custom uses the next three; blocks: up to where there are single blocks, 320 to 1600; largeBlocks: the same for blocks of 2, 0 = none; surface: points of the smooth land, 0 to 2; grass: blocks, 0 to 256; threads: 0 = half of the processor's; haze: blocks to where land melts into the sky, 0 = none; curve: percent of the Earth's, 0 to 10000");
+            all.store(out, "AFAICS. All lengths here are in blocks (the settings page says chunks, of 16). distance: 3 (7,000 blocks) to 6 (57,000); quality: low, medium, high, ultra or custom, only custom uses the next three; blocks: up to where there are single blocks, 320 to 1600; largeBlocks: the same for blocks of 2, 0 = none; surface: points of the smooth land, 0 to 2; grass: blocks, 0 to 256; threads: 0 = half of the processor's; haze: blocks to where land melts into the sky, 0 = none; curve: percent of the Earth's, 0 to 10000");
          }
       } catch (IOException failure) {
          Afaics.LOG.error("The settings could not be saved", failure);
