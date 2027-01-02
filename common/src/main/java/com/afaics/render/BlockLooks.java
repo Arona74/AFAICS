@@ -60,9 +60,17 @@ final class BlockLooks implements Looks {
    /** Ground under plants comes in thousands of mixtures: those that look the same share a number. */
    private final Map<Same, Integer> covered = new HashMap<>();
 
-   BlockLooks(Names names, Colours colours) {
+   private final int sea;
+
+   BlockLooks(Names names, Colours colours, int sea) {
+      this.sea = sea;
       this.names = names;
       this.colours = colours;
+   }
+
+   @Override
+   public int sea() {
+      return this.sea;
    }
 
    private int shape(int state) {

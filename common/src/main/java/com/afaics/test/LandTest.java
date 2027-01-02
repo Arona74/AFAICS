@@ -45,6 +45,8 @@ public final class LandTest {
    private static final String GRASS = System.getProperty("afaics.grass");
    /** "x,z": the edge of the game's chunks from that place, without and with real grass past it, and what that costs. */
    private static final String BORDER = System.getProperty("afaics.border");
+   /** "x,y,z,yaw,pitch": where HUD's pictures are taken from. */
+   private static final String AT = System.getProperty("afaics.at");
    /** From a low sun to a high one. */
    private static final long[] GRASS_TIMES = {1200, 4000, 7500};
    private static final double HIGH = 400;
@@ -152,6 +154,15 @@ public final class LandTest {
             if (GRASS != null) {
                x = Integer.parseInt(GRASS.split(",")[0]) + 0.5;
                z = Integer.parseInt(GRASS.split(",")[1]) + 0.5;
+            }
+
+            if (AT != null) {
+               String[] at = AT.split(",");
+               x = Double.parseDouble(at[0]);
+               y = Double.parseDouble(at[1]);
+               z = Double.parseDouble(at[2]);
+               yaw = Float.parseFloat(at[3]);
+               pitch = Float.parseFloat(at[4]);
             }
 
             TestGame.move(player, x, y, z, yaw, pitch);

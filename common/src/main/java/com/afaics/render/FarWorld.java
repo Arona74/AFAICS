@@ -88,7 +88,7 @@ public final class FarWorld {
       Names names = new Names(folder.resolve("names.txt"), level.registryAccess());
       this.folder = folder;
       this.names = names;
-      this.looks = new BlockLooks(names, COLOURS);
+      this.looks = new BlockLooks(names, COLOURS, level.getSeaLevel());
       this.near = new Near(folder, names, this.looks, this.quality.near());
       this.taking = new Taking(level, this.near);
       this.crew = new Crew(Settings.crew(), own == null ? 16 : 0, thread -> this.work(own, level, thread), this::end);

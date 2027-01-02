@@ -4,7 +4,7 @@
 // -Poff: the same without our land, to compare. -Pscenes=78: only these scenes. -Psoft=false: single blocks keep their look at
 // any distance. -Pfps=260: no limit, to compare the cost.
 def given = ['afaics.world': 'land']
-['test', 'world', 'wait', 'limit', 'shade', 'grass', 'border', 'meadow', 'distance', 'quality', 'smallest', 'together', 'width', 'height', 'label', 'threads', 'near', 'compare', 'halves', 'zoom', 'keep', 'checked', 'landversion', 'save', 'remote', 'explore', 'reloads', 'server', 'skip', 'scenes', 'soft', 'fps', 'hud'].each { name ->
+['test', 'world', 'wait', 'limit', 'shade', 'grass', 'border', 'meadow', 'distance', 'quality', 'smallest', 'together', 'width', 'height', 'label', 'threads', 'near', 'compare', 'halves', 'zoom', 'keep', 'checked', 'landversion', 'save', 'remote', 'explore', 'reloads', 'server', 'skip', 'scenes', 'soft', 'fps', 'hud', 'at'].each { name ->
     if (project.hasProperty(name)) {
         given["afaics.${name}".toString()] = project.property(name).toString()
     }

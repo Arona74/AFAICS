@@ -18,8 +18,16 @@ public final class Packed {
    private static final byte MIXED = 2;
    /** Blocks on a chunk's sides are kept this far under what can be seen of it: a cliff in the next chunk may show them. */
    private static final int SIDES = 48;
+   /** This much air under something, down to land no lower than this under the sea: it floats, like an island in the sky. Caves are smaller, or deeper. */
+   static final int GAP = 40;
+   static final int SHORE = 8;
 
    private Packed() {
+   }
+
+   /** The y under which nothing is needed of a chunk where no light comes. What its lowest top is of may float, with land far under it. */
+   public static int deep(int lowestTop, int sea) {
+      return Math.min(lowestTop - 128, sea - 64);
    }
 
    /** Puts one chunk together. One per thread. */
@@ -66,6 +74,11 @@ public final class Packed {
 
       /** Null: no section was given. water: the number of plain water. */
       public byte[] pack(Looks looks, int water) {
+         return this.pack(looks, water, 1);
+      }
+
+      /** size: how many blocks wide one of these is. */
+      byte[] pack(Looks looks, int water, int size) {
          if (this.sections == 0) {
             return null;
          }
@@ -82,21 +95,43 @@ public final class Packed {
 
          int bottom = low * 4096;
          int top = (high + 1) * 4096;
-         this.light(looks, water, bottom, top);
+         this.light(looks, water, bottom, top, size);
          int lowest = this.show(bottom, top);
          low = Math.max(low, (lowest - SIDES) >> 4);
          return this.write(low, high);
       }
 
-      /** What each cell is to its neighbours; dark air and the water of caves count as solid. */
-      private void light(Looks looks, int water, int bottom, int top) {
+      /** What each cell is to its neighbours; dark air and the water of caves count as solid, but not the shade of what floats. */
+      private void light(Looks looks, int water, int bottom, int top, int size) {
+         int shore = looks.sea() - Packed.SHORE;
          for (int column = 0; column < 256; column++) {
             // Over the highest section: open sky.
             boolean open = true;
+            // (Air with nothing over it is sky: dark only if its light is missing.)
+            boolean under = false;
+            // Where the air now passed began, how far down it was looked through, and from where up it is not a cave.
+            int began = -1;
+            int looked = Integer.MAX_VALUE;
+            int shade = Integer.MAX_VALUE;
             for (int i = top - 256 + column; i >= bottom; i -= 256) {
                int block = this.blocks[i];
                byte kind = block == Names.AIR ? Looks.NOTHING : looks.kind(block);
                boolean lit = this.light[i] > 0;
+               if (kind != Looks.NOTHING && kind != Looks.PLANT) {
+                  began = -1;
+                  under = true;
+               } else {
+                  began = began < 0 ? i : began;
+                  if (!lit && under && i < looked) {
+                     looked = this.under(looks, i, bottom);
+                     if (looked >= bottom && (began - looked >> 8) * size > Packed.GAP && ((this.first << 4) + (looked >> 8)) * size >= shore) {
+                        shade = looked;
+                     }
+                  }
+
+                  lit |= i >= shade && shade != Integer.MAX_VALUE;
+               }
+
                if (kind == Looks.PLANT) {
                   // (To what is around it, it is air.)
                   open = lit;
@@ -121,6 +156,16 @@ public final class Packed {
                this.kinds[i] = kind;
             }
          }
+      }
+
+      /** The first under this one that is not air or a plant. */
+      private int under(Looks looks, int i, int bottom) {
+         int at = i;
+         while (at >= bottom && (this.blocks[at] == Names.AIR || looks.kind(this.blocks[at]) == Looks.PLANT)) {
+            at -= 256;
+         }
+
+         return at;
       }
 
       /** Buries every solid block nothing open touches. Returns the lowest y (from the first section's bottom) that shows. */

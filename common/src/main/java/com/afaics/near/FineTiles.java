@@ -22,7 +22,7 @@ public final class FineTiles {
    }
 
    /** Changes with how they are stored and with what is read from the columns. */
-   private static final int FORMAT = 2;
+   private static final int FORMAT = 3;
    private final Store store;
    private final Names names;
    private final int version;

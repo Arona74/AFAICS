@@ -72,7 +72,7 @@ final class Halver {
          maker.section(first + s, blocks, light, biomes);
       }
 
-      return maker.pack(looks, water);
+      return maker.pack(looks, water, 2);
    }
 
    /** One large block, from its upper four and its lower four. */

@@ -183,8 +183,12 @@ public final class Shaders {
               ivec3 b = ivec3((node + 1) & (textureSize(afaicsHeights, 0).x - 1), 0);
               vec2 surface = mix(mix(texelFetch(afaicsHeights, a, 0).rg, texelFetch(afaicsHeights, ivec3(b.x, a.y, 0), 0).rg, part.x),
                   mix(texelFetch(afaicsHeights, ivec3(a.x, b.y, 0), 0).rg, texelFetch(afaicsHeights, b, 0).rg, part.x), part.y) * (65535.0 / 16.0) + LOWEST;
+              // What floats far over the land, like an island in the sky, has nothing to do with it: it stays until its chunk is left out.
+              bool floats = float(first.y) - surface.r > (look.y >> 24 != 0u ? 80.0 : 40.0);
               ivec3 nearest = ivec3((block + 2 >> 2) & (textureSize(afaicsHeights, 0).x - 1), 0);
-              if (solid) {
+              if (solid && floats) {
+                  into = 0.0;
+              } else if (solid) {
                   vec3 ground = afaicsGround(nearest, from).rgb;
                   vec2 slope = texelFetch(afaicsSlopes, nearest, 0).rg;
                   vec3 smooth_ = vec3(slope.x, sqrt(max(0.0, 1.0 - dot(slope, slope))), slope.y);

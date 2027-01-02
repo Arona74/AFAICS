@@ -74,4 +74,9 @@ public interface Looks {
          light[first + c] += (sum[at + c] / sum[at + 3] - light[first + c]) * hidden;
       }
    }
+
+   /** The y of the sea's surface. */
+   default int sea() {
+      return 63;
+   }
 }

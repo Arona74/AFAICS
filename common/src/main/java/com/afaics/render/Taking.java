@@ -122,7 +122,7 @@ final class Taking {
       int from = 0;
       for (int s = 0; s < count; s++) {
          DataLayer layer = sky ? this.level.getLightEngine().getLayerListener(LightLayer.SKY).getDataLayerData(SectionPos.of(pos, first + s)) : null;
-         if (from == s && sky && (layer == null || layer.isEmpty()) && (first + s + 1) * 16 < lowest - 128) {
+         if (from == s && sky && (layer == null || layer.isEmpty()) && (first + s + 1) * 16 < Packed.deep(lowest, this.level.getSeaLevel())) {
             from = s + 1;
             continue;
          }

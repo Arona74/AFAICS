@@ -183,7 +183,7 @@ public final class SavedChunks implements BlockLand {
          light[s] = sky ? this.level.getLightEngine().getLayerListener(LightLayer.SKY).getDataLayerData(SectionPos.of(x, bottom + s, z)) : null;
          lit |= light[s] != null;
          // Far under the lowest top, where no light comes: not needed.
-         if (first == s && sky && (light[s] == null || light[s].isEmpty()) && (bottom + s + 1) * 16 < lowest - 128) {
+         if (first == s && sky && (light[s] == null || light[s].isEmpty()) && (bottom + s + 1) * 16 < Packed.deep(lowest, this.level.getSeaLevel())) {
             first = s + 1;
          }
 
@@ -280,7 +280,7 @@ public final class SavedChunks implements BlockLand {
             int y = Keys.number(section.get("Y"));
             if (section.get("block_states") instanceof CompoundTag && y * 16 >= bottom && y < 512) {
                // Far under the lowest top, where no light comes: not needed.
-               if (sky && !(section.get("SkyLight") instanceof ByteArrayTag) && (y + 1) * 16 < lowest - 128) {
+               if (sky && !(section.get("SkyLight") instanceof ByteArrayTag) && (y + 1) * 16 < Packed.deep(lowest, this.level.getSeaLevel())) {
                   continue;
                }
 

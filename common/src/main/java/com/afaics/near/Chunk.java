@@ -36,6 +36,34 @@ final class Chunk {
       }
    }
 
+   /** From where down a column is land: under what floats there, like an island in the sky. Giant trees do not float. */
+   private static int land(Packed.View view, Looks looks, int x, int z) {
+      int from = view.top - 1;
+      if (view.top - view.bottom <= Packed.GAP) {
+         return from;
+      }
+
+      int last = Integer.MAX_VALUE;
+      boolean tree = true;
+      for (int y = from; y >= Math.max(view.bottom, looks.sea() - Packed.SHORE); y--) {
+         int block = view.block(x, y, z);
+         if (block == Names.AIR || block != Names.BURIED && looks.kind(block) == Looks.PLANT) {
+            continue;
+         }
+
+         if (last != Integer.MAX_VALUE && last - y > (tree ? 2 * Packed.GAP : Packed.GAP)) {
+            from = y;
+            tree = true;
+         }
+
+         // (The inside of an island, or of a thick crown: what is over it says which.)
+         tree &= block == Names.BURIED || looks.tree(block);
+         last = y;
+      }
+
+      return from;
+   }
+
    private void square(Packed.View view, Looks looks, int square) {
       float[] sums = new float[12];
       float[] plants = new float[4];
@@ -58,7 +86,7 @@ final class Chunk {
          int water = -1;
          float height = view.bottom;
          float surface = 0;
-         for (int y = view.top - 1; y >= view.bottom; y--) {
+         for (int y = land(view, looks, x, z); y >= view.bottom; y--) {
             int block = view.block(x, y, z);
             if (block == Names.AIR) {
                continue;
